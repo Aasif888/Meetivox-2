@@ -9,13 +9,14 @@ export function databaseConnection(env: NodeJS.ProcessEnv = process.env) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const mode = url.searchParams.get('sslmode');
   const caFile = env.DATABASE_SSL_CA_FILE?.trim() || url.searchParams.get('sslrootcert');
+  const inlineCa = env.DATABASE_SSL_CA?.trim().replace(/\\n/g, '\n');
   const certFile = url.searchParams.get('sslcert');
   const keyFile = url.searchParams.get('sslkey');
   const production = env.NODE_ENV === 'production';
-  const tls = production || !local || Boolean(caFile || certFile || keyFile) || Boolean(mode && mode !== 'disable');
+  const tls = production || !local || Boolean(inlineCa || caFile || certFile || keyFile) || Boolean(mode && mode !== 'disable');
   // Retain the existing local development connection until its project CA is supplied.
   // Production and explicitly verified connections always validate the peer certificate.
-  const verified = production || Boolean(caFile) || mode === 'verify-full' || mode === 'verify-ca';
+  const verified = production || Boolean(inlineCa || caFile) || mode === 'verify-full' || mode === 'verify-ca';
   for (const key of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'ssl', 'uselibpqcompat']) url.searchParams.delete(key);
   const read = (file: string) => {
     try { return readFileSync(file, 'utf8'); }
@@ -25,7 +26,7 @@ export function databaseConnection(env: NodeJS.ProcessEnv = process.env) {
     connectionString: url.toString(),
     ssl: tls ? {
       rejectUnauthorized: verified,
-      ...(caFile ? { ca: read(caFile) } : {}),
+      ...(inlineCa ? { ca: inlineCa } : caFile ? { ca: read(caFile) } : {}),
       ...(certFile ? { cert: read(certFile) } : {}),
       ...(keyFile ? { key: read(keyFile) } : {}),
     } : false,

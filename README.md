@@ -99,7 +99,7 @@ Create `frontend/.env.local` and `backend/.env`. Environment files are intention
 | --- | --- |
 | Server | `PORT` (default `4000`), `HOST` (default `127.0.0.1`), `FRONTEND_ORIGIN` (locally `http://localhost:3000`) |
 | Clerk | `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` |
-| Database | `DATABASE_URL`, `DATABASE_SSL_CA_FILE` |
+| Database | `DATABASE_URL`, `DATABASE_SSL_CA` (Vercel) or `DATABASE_SSL_CA_FILE` (local file path) |
 | LiveKit | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
 | Recording renderer | `LIVEKIT_RECORDING_TEMPLATE_URL` |
 | Backblaze B2 | `B2_BUCKET_NAME`, `B2_ENDPOINT`, `B2_REGION`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY` |
@@ -133,7 +133,7 @@ npx prisma migrate deploy
 
 Preserve migration history and existing data. Do not reset or use `db push` against a shared database.
 
-The backend uses parameterized `pg` queries through `RecordingDatabase`; Prisma manages the schema and migrations. For a database requiring a private CA, configure `DATABASE_SSL_CA_FILE` with the trusted certificate path. Production connections verify certificates. Remote development without an explicitly verified connection can use the legacy unverified TLS fallback; configure the CA for verification. Prisma CLI connection settings are separate from the runtime helper. See [Supabase SSL configuration](https://supabase.com/docs/guides/platform/ssl-enforcement).
+The backend uses parameterized `pg` queries through `RecordingDatabase`; Prisma manages the schema and migrations. Production connections verify certificates. For Supabase's pooler, download the project's CA certificate from Supabase Database Settings and set `DATABASE_SSL_CA` to its PEM contents in Vercel; literal `\\n` line separators are accepted. A local certificate file can instead be configured with `DATABASE_SSL_CA_FILE`. Do not use a local file path in Vercel or disable certificate validation. Remote development without an explicitly verified connection can use the legacy unverified TLS fallback; configure the CA for verification. Prisma CLI connection settings are separate from the runtime helper. See [Supabase SSL configuration](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
 
 ### Start development
 
