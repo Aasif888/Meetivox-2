@@ -1,0 +1,153 @@
+/* White canvas, scoped meeting chrome. Excalidraw remains the only drawing palette. */
+.teaching-board { container:teaching-board / inline-size; position:relative; flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; color:#f3f4f6; background:#fff; border:1px solid #2a3442; border-radius:16px; font:14px/1.4 var(--font-workspace,var(--font-geist-sans,Arial)),sans-serif; }
+.teaching-board.board-hidden { display:none; }
+.teaching-board button { font-family:inherit; }
+.board-heading { display:flex; align-items:center; gap:6px; min-height:52px; flex:none; padding:4px 8px; background:#121821; border-radius:15px 15px 0 0; border-bottom:1px solid #2a3442; }
+.board-heading>button { min-height:40px; min-width:40px; padding:6px 8px; border:0; border-radius:6px; display:inline-flex; align-items:center; gap:6px; color:#f8fafc; background:transparent; font:inherit; cursor:pointer; }
+.board-heading>button:hover { background:#2b303c; }
+.board-heading>button[aria-pressed=true] { background:#353879; }
+.board-heading>button:disabled { opacity:.45; cursor:not-allowed; }
+.board-heading strong { flex:1; min-width:0; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.board-page-identity { display:flex; align-items:center; flex:1; min-width:0; gap:8px; padding-inline:4px; }
+.board-heading .board-mobile-options { display:none; }
+.board-heading>button { min-width:44px; min-height:44px; flex:none; border-radius:10px; }
+.board-teaching-tools span { font-size:13px; }
+.board-save { font-size:12px; color:#b3bdcc; padding-inline:6px; white-space:nowrap; }
+.board-save.failed { color:#ffb5bf; }
+.board-save.saving { color:#d6d7ff; }
+.board-workspace { display:flex; flex:1; min-height:0; min-width:0; position:relative; }
+.board-canvas { flex:1; position:relative; min-height:0; min-width:0; background:white; border-radius:0 0 15px 15px; touch-action:none; overflow:hidden; }
+.paper-ruled { background-image:repeating-linear-gradient(transparent 0 23px,#e4e8ef 23px 24px); }
+.paper-grid { background-image:linear-gradient(#e4e8ef 1px,transparent 1px),linear-gradient(90deg,#e4e8ef 1px,transparent 1px); background-size:24px 24px; }
+.board-canvas .excalidraw { color:#1b1b1f; --ui-font:var(--font-workspace,var(--font-geist-sans,Arial)),sans-serif; }
+/* Shared undo has different semantics: only Meetivox's per-author history is shown. */
+.board-canvas .excalidraw .undo-redo-buttons,.board-canvas .excalidraw .zoom-actions,.board-canvas .excalidraw .sidebar-trigger,.board-canvas .excalidraw .default-sidebar-trigger,.board-canvas .excalidraw .help-icon { display:none; }
+.board-canvas .excalidraw .layer-ui__wrapper__footer-right { visibility:hidden; pointer-events:none; }
+/* Meetivox supplies page/export controls; omit the editor's generic links menu. */
+.board-canvas .excalidraw .main-menu-trigger { display:none; }
+.board-canvas .teaching-extra-tools { border:1px solid #343a46; background:#1c2028; color:#f8fafc; min-height:40px; min-width:40px; border-radius:8px; display:grid; place-items:center; cursor:pointer; padding:8px; }
+.board-corner-controls { position:absolute; bottom:10px; left:10px; right:10px; display:flex; align-items:center; justify-content:space-between; gap:8px; pointer-events:none; z-index:4; }
+.board-history,.board-zoom { display:flex; pointer-events:auto; border:1px solid #343a46; background:#1c2028; color:#f8fafc; border-radius:8px; padding:2px; box-shadow:0 2px 8px #11131814; }
+.board-corner-controls button { min-height:40px; min-width:40px; padding:6px; background:transparent; color:inherit; border:0; display:grid; place-items:center; font:inherit; font-size:13px; line-height:1.4; border-radius:6px; cursor:pointer; }
+.board-corner-controls button:hover { background:#343a46; }
+.board-corner-controls button:disabled { opacity:.4; cursor:not-allowed; }
+.board-popover .board-menu-actions { display:flex; flex-direction:column; gap:4px; padding:4px; }
+.board-popover .board-menu-actions>button { justify-content:flex-start; text-align:left; width:100%; }
+.board-menu-actions label { display:flex; flex-direction:column; gap:6px; padding:4px; }
+.board-menu-actions select { min-height:44px; padding:8px; color:#f8fafc; background:#111318; border:1px solid #485163; border-radius:6px; font:inherit; }
+.board-menu-actions p { color:#b3bdcc; font-size:13px; margin:4px; }
+.board-pages { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:220px; overflow:auto; padding:6px; }
+.board-pages>button { flex-direction:column; gap:4px; padding:5px; border:1px solid #343a46; min-width:0; }
+.board-pages>button.selected { border-color:#818cf8; background:#353879; }
+.board-pages span { width:100%; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+.board-pages canvas { width:100%; height:auto; aspect-ratio:16/9; background:white; border-radius:3px; }
+.board-error,.board-follow { padding:6px 10px; background:#30272b; color:#ffd0d7; font-size:13px; border-bottom:1px solid #57404a; flex:none; max-height:120px; overflow:auto; }
+.board-error button,.board-follow button { padding:4px 8px; min-height:36px; text-decoration:underline; color:inherit; background:transparent; border:0; cursor:pointer; }
+.board-follow { background:#262940; color:#d1d3ff; border-color:#414568; }
+.board-loading { display:grid; place-items:center; flex:1; min-height:0; color:#b3bdcc; }
+.board-laser { position:absolute; z-index:8; pointer-events:none; color:#9e2441; font-size:12px; background:#fff9; padding:2px 5px; border-radius:4px; }
+.board-laser i { display:inline-block; width:8px; height:8px; border-radius:50%; background:#e84165; margin-right:5px; }
+.board-equation-dialog.workspace-dialog { width:min(460px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; background:#1c2028; color:#f8fafc; padding:16px; border:1px solid #343a46; border-radius:12px; }
+.board-equation-dialog label { display:flex; flex-direction:column; gap:8px; }
+.board-equation-dialog textarea { width:100%; padding:10px; font:15px/1.5 monospace; border:1px solid #485163; border-radius:8px; background:#111318; color:#f8fafc; }
+.board-equation-dialog>button { background:#4f51c9; color:white; padding:12px 16px; border-radius:8px; }
+.board-equation-dialog p { font-size:13px; color:#b3bdcc; }
+.teaching-board :focus-visible { outline:2px solid #818cf8; outline-offset:2px; }
+.meeting-notes { height:100dvh; display:flex; flex-direction:column; padding:12px; gap:12px; background:#111318; }
+.meeting-notes>header { display:flex; gap:12px; align-items:center; }
+.meeting-notes>header h1 { font-size:20px; margin:0; flex:1; }
+.meeting-notes>header a { color:#c3c5ff; }
+@media(max-width:900px) { .board-access-label { display:none; } .board-heading { font-size:13px; } .board-heading button { font-size:13px; } }
+@media(max-width:600px) { .board-heading { gap:2px; padding-inline:4px; } .board-heading button { padding-inline:4px; min-width:36px; } .board-present span { display:none; } .board-present { min-width:44px; } .board-save { padding-inline:2px; } .board-corner-controls { bottom:8px; left:6px; right:6px; gap:4px; } .board-corner-controls button { min-width:36px; min-height:44px; } .board-canvas .excalidraw .App-bottom-bar { bottom:60px; } .board-canvas .excalidraw .HintViewer { display:none; } .board-history { padding:0; } }
+@media(max-height:500px) { .board-heading { min-height:40px; } .board-heading>button { min-height:36px; } .board-corner-controls { bottom:6px; } .board-canvas .excalidraw .HintViewer { display:none; } }
+.board-canvas .excalidraw [data-testid="button-undo"],.board-canvas .excalidraw [data-testid="button-redo"] { display:none; }
+
+/* The writing surface has the same proportions on every device. Chrome stays
+   outside it, so fitting the page never scales or stretches the drawing data. */
+.teaching-board { background:transparent; border:0; gap:8px; }
+.board-heading { border:1px solid #2a3442; border-radius:16px; }
+.board-workspace { container-type:size; align-items:center; justify-content:center; }
+.board-canvas { container:board-canvas / size; flex:none; width:min(100cqw,calc(100cqh * 16 / 9)); height:min(100cqh,calc(100cqw * 9 / 16)); border-radius:16px; }
+.board-corner-controls { position:relative; inset:auto; flex:none; padding:0 4px; min-height:48px; }
+.teaching-board[data-tools-visible=false] .excalidraw .App-toolbar-container,
+.teaching-board[data-tools-visible=false] .excalidraw .mobile-misc-tools-container { display:none; }
+
+/* Match Excalidraw's light theme completely. Partial dark overrides leave
+   native labels, shortcuts and inputs with dark text on dark surfaces. */
+.board-canvas .excalidraw {
+  color-scheme:light;
+  --default-button-size:44px; --lg-button-size:44px; --default-icon-size:18px; --lg-icon-size:18px;
+  --editor-container-padding:12px; --border-radius-lg:10px;
+  --shadow-island:0 2px 8px #0b0f141a;
+}
+/* The native properties panel has a fixed compact width. Keep its native
+   button sizing so font choices and layer controls do not clip horizontally. */
+.board-canvas .excalidraw .selected-shape-actions { --default-button-size:32px; --lg-button-size:32px; }
+.board-canvas .excalidraw .App-toolbar-container .ToolIcon__icon { width:44px; height:44px; }
+.board-canvas .excalidraw .HintViewer { display:none; }
+.board-history,.board-zoom { background:#19212c; border-color:#3c4b60; border-radius:14px; }
+.board-corner-controls button { min-width:44px; min-height:44px; border-radius:10px; }
+.board-pages { max-height:min(240px,35dvh); }
+.board-pages>button { border-radius:10px; }
+.board-popover .board-menu-actions>button { min-height:44px; }
+.board-popover .board-menu-actions>button:hover { background:#293547; }
+/* Empty native mobile action bars should not leave a decorative dark stripe.
+   Selection properties, duplicate/delete and finish-drawing actions remain visible. */
+.board-canvas .excalidraw .App-bottom-bar>.Island { background:transparent; box-shadow:none; }
+.board-canvas .excalidraw .App-bottom-bar .App-mobile-menu,
+.board-canvas .excalidraw .App-toolbar-content:has(.ToolIcon_type_button--show:not([data-testid='button-undo']):not([data-testid='button-redo'])) { background:var(--island-bg-color); border-radius:12px; }
+@container teaching-board (max-width:900px) {
+  .board-teaching-tools span { display:none; }
+}
+@container teaching-board (max-width:600px) {
+  .board-heading { gap:2px; padding:4px; }
+  .board-heading>button { min-width:44px; min-height:44px; padding:8px; }
+  .board-page-identity { flex-direction:column; align-items:flex-start; gap:1px; }
+  .board-page-identity strong { width:100%; font-size:13px; }
+  .board-page-identity .board-save { font-size:12px; padding:0; }
+  .board-heading .board-desktop-action { display:none; }
+  .board-heading>.board-present { display:none; }
+  .board-present span { display:none; }
+  .board-heading .board-mobile-options { display:inline-flex; }
+  .board-zoom>button[aria-label='Zoom in'],.board-zoom>button[aria-label='Zoom out'] { display:none; }
+  .board-corner-controls { inset:auto; }
+  .board-history { padding:2px; }
+}
+@container board-canvas (max-width:600px) {
+  .board-canvas .excalidraw { --editor-container-padding:8px; }
+  .board-canvas .excalidraw .App-toolbar--mobile { width:auto; max-width:calc(100cqw - 24px); }
+  .board-canvas .excalidraw .App-toolbar--mobile>.Stack_horizontal { display:grid; grid-auto-flow:row; grid-template-columns:repeat(5,44px); gap:2px; }
+  .board-canvas .excalidraw .App-toolbar--mobile .App-toolbar__divider { display:none; }
+  .board-canvas .excalidraw .mobile-misc-tools-container { top:108px; right:-8px; flex-direction:row; }
+  .board-canvas .excalidraw .mobile-misc-tools-container .ToolIcon__icon { width:44px; height:44px; }
+  .board-canvas .excalidraw .App-bottom-bar { bottom:0; }
+}
+@media(max-height:500px) and (min-width:600px) {
+  .board-heading { min-height:48px; padding-block:2px; }
+  .board-heading>button { min-height:44px; }
+  .board-canvas .excalidraw { --editor-container-padding:6px; }
+  .board-corner-controls { inset:auto; }
+  .board-canvas .excalidraw .App-bottom-bar { bottom:0; }
+}
+/* In landscape the page can be narrower than the surrounding workspace.
+   Scroll the native palette rather than clipping tools outside the page. */
+@container board-canvas (max-height:180px) {
+  .board-canvas .excalidraw { --editor-container-padding:6px; }
+  .board-canvas .excalidraw .App-toolbar--mobile { max-width:calc(100cqw - 12px); overflow-x:auto; overscroll-behavior:contain; }
+  .board-canvas .excalidraw .App-toolbar--mobile>.Stack_horizontal { display:flex; width:max-content; gap:2px; }
+  .board-canvas .excalidraw .App-toolbar__divider { display:none; }
+  .board-canvas .excalidraw .mobile-misc-tools-container { top:60px; right:0; flex-direction:row; }
+}
+
+/* Let mobile properties use the workspace's spare height, rather than a tiny
+   slice of the 16:9 page. The canvas dimensions and pointer mapping stay fixed. */
+  .board-canvas:has(.excalidraw--mobile .App-mobile-menu),
+  .board-canvas .excalidraw:has(.App-mobile-menu) { overflow:visible; }
+  .board-canvas .excalidraw .App-bottom-bar:has(.App-mobile-menu) {
+    top:50%; bottom:auto; height:auto; padding-top:0; transform:translateY(-50%); z-index:10;
+  }
+  .board-canvas .excalidraw .App-bottom-bar:has(.App-mobile-menu)>.Island {
+    max-height:none; background:var(--island-bg-color); border-radius:12px;
+    box-shadow:0 4px 24px #0b0f1433;
+  }
+  .board-canvas .excalidraw .App-mobile-menu { max-height:max(100px,min(400px,calc(100dvh - 260px))); margin-bottom:8px; }

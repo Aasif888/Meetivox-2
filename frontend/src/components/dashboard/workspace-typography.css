@@ -1,0 +1,74 @@
+/* Shared text roles. Only workspace surfaces and their Clerk popovers use these. */
+.workspace, .workspace-dialog, .ws-account-typography {
+  --ws-font: var(--font-workspace), Arial, Helvetica, sans-serif;
+  --ws-size-page: 44px;
+  --ws-size-section: 26px;
+  --ws-size-action: 32px;
+  --ws-size-metric: 40px;
+  --ws-type-body: 400 15px/1.55 var(--ws-font);
+  --ws-type-description: 400 16px/1.6 var(--ws-font);
+  --ws-type-label: 500 14px/1.4 var(--ws-font);
+  --ws-type-meta: 400 13px/1.45 var(--ws-font);
+  --ws-type-button: 550 14px/1.2 var(--ws-font);
+  font: var(--ws-type-body);
+  font-synthesis: none;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Native controls and table text must not fall back to the browser's UI font. */
+:where(.workspace, .workspace-dialog, .ws-account-typography) :where(button, input, select, textarea, optgroup, option, table) { font: inherit; letter-spacing: inherit; }
+.workspace :is(input, select, textarea), .workspace-dialog :is(input, select, textarea) { font: var(--ws-type-body); }
+:is(.workspace, .workspace-dialog) :is(h1, h2, h3, p, label, span) { overflow-wrap: anywhere; }
+.workspace h1 { font-size: var(--ws-size-page); font-weight: 650; line-height: 1.1; letter-spacing: -.04em; }
+.workspace h2, .workspace-dialog h2 { font-size: var(--ws-size-section); font-weight: 600; line-height: 1.25; letter-spacing: -.025em; }
+.workspace h3 { font: var(--ws-type-body); font-weight: 500; letter-spacing: normal; }
+.workspace-dialog h2 { font-size: 24px; }
+.welcome-section p, .page-intro p { font: var(--ws-type-description); }
+
+.ws-brand { font-size: 18px; font-weight: 600; line-height: 1.4; letter-spacing: -.025em; }
+.nav-group-label { font-size: 12px; font-weight: 500; line-height: 1.4; }
+.ws-navigation a { font-size: 14px; font-weight: 450; line-height: 1.4; letter-spacing: -.01em; }
+.ws-navigation a[aria-current="page"] { font-weight: 500; }
+.sidebar-storage, .sidebar-account strong, .sidebar-account span:not(.ws-account-control), .workspace-caption { font: var(--ws-type-meta); }
+.sidebar-account strong { font-weight: 500; }
+.sidebar-storage strong { font: var(--ws-type-body); font-weight: 500; }
+.ws-header-title { font: var(--ws-type-label); }
+
+.workspace .ws-button, .workspace-dialog .ws-button, .segmented-filter button { font: var(--ws-type-button); letter-spacing: -.01em; }
+.ws-text-link { font: var(--ws-type-label); }
+.feature-label, .activity-panel-heading h2, .activity-panel-heading span, .analytics-stat p, .stat-label,
+.workspace label, .workspace-dialog label, .meeting-preferences legend { font: var(--ws-type-label); letter-spacing: normal; }
+.meeting-space-card h2 { font-size: var(--ws-size-action); font-weight: 600; line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; }
+.meeting-space-card .feature-description { font: var(--ws-type-body); }
+.quick-join summary { font: var(--ws-type-meta); }
+.activity-metrics span { font: var(--ws-type-meta); }
+.activity-metrics .activity-value, .analytics-stat strong, .stat-value {
+  font-size: var(--ws-size-metric); font-weight: 600; line-height: 1.1; letter-spacing: -.035em;
+}
+.activity-panel-message h3 { font: var(--ws-type-body); }
+.activity-panel-message p, .activity-panel-footer, .analytics-stat span, .ws-stat p, .stat-availability, .stat-note { font: var(--ws-type-meta); }
+.activity-metrics > div, .ws-error-banner p, .storage-breakdown > div, .account-settings > div { min-width: 0; }
+.ws-error-banner > .ws-text-link { flex-shrink: 0; }
+.ws-error-banner p { flex-basis: 240px; }
+
+.ws-empty h3, .plain-empty h3 { font: var(--ws-type-body); }
+.ws-empty p, .plain-empty p, .join-panel > p, .ws-section-error p, .ws-error-banner p { font: var(--ws-type-body); }
+.ws-error-banner strong { font-weight: 500; }
+.section-footnote p, .ws-badge, .workspace .ws-help, .workspace-dialog .ws-help, .ws-field-error,
+.privacy-note, .workspace .filter-note, .storage-breakdown p, .preference-row small, .workspace-dialog .ws-notice { font: var(--ws-type-meta); }
+.preference-row strong { font-weight: 500; }
+.list-search input { font: var(--ws-type-body); }
+:is(.workspace, .workspace-dialog) :is(time, table, input[type="number"], input[type="date"], input[type="time"]),
+.activity-value, .stat-value, .analytics-stat strong, .sidebar-storage strong, .storage-breakdown h3 { font-variant-numeric: tabular-nums; }
+
+/* Clerk portals receive the same font variable through WorkspaceAccountButton. */
+.ws-account-typography { font: var(--ws-type-meta); }
+.ws-account-typography :is(.cl-userPreviewMainIdentifier, .cl-userPreviewSecondaryIdentifier, .cl-userButtonPopoverActionButtonText),
+.meetivox-account-popover-action-text { font: var(--ws-type-meta); }
+.ws-account-typography .cl-userPreviewMainIdentifier { font-weight: 500; }
+
+@media (max-width: 767px) {
+  .workspace, .workspace-dialog { --ws-size-page: 32px; --ws-size-section: 23px; --ws-size-action: 27px; --ws-size-metric: 34px; }
+  .meeting-space-card h2 { text-wrap: wrap; }
+}

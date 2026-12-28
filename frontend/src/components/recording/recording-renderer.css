@@ -1,0 +1,10 @@
+.capture-stage{position:fixed;inset:0;display:grid;min-width:0;min-height:0;padding:12px;gap:12px;background:#0b0f14;color:#f3f4f6;font-family:Arial,sans-serif;overflow:hidden}
+.capture-stage.capture-presenting{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+.capture-grid,.capture-shares{display:grid;gap:10px;min-width:0;min-height:0}
+.capture-person,.capture-share{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden;border:2px solid #2a3442;border-radius:12px;background:#1c2430}
+.capture-speaking{border-color:#818cf8}
+.capture-video{position:absolute;inset:0}.capture-video video{height:100%;width:100%;object-fit:cover}
+.capture-share .capture-video video{object-fit:contain}
+.capture-avatar{display:grid;place-items:center;width:clamp(40px,8vw,100px);aspect-ratio:1;border-radius:50%;background:#505e93;font-size:clamp(20px,3vw,40px)}
+.capture-name,.capture-share>span{position:absolute;bottom:0;left:0;right:0;padding:24px 12px 10px;background:linear-gradient(transparent,#000c);font-size:clamp(12px,1.5vw,20px);overflow-wrap:anywhere}
+.capture-name span{font-size:.8em;color:#d3dae5}.capture-audio{display:none}.capture-waiting,.capture-failure{display:grid;place-items:center;background:#0b0f14;color:#f3f4f6;height:100dvh}

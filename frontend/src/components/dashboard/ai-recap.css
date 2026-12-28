@@ -1,0 +1,9 @@
+.ai-recap-panel{color:#272735;background:#fafafd;border:1px solid #dddde7;border-radius:14px;padding:20px;display:grid;gap:14px;min-width:0;text-align:left;font:400 14px/1.6 Arial,sans-serif;color-scheme:light}
+.ai-recap-panel h3,.ai-recap-panel h4,.ai-recap-panel p{margin:0}.ai-recap-panel h3{font-size:18px}.ai-recap-panel h4{font-size:15px;margin-bottom:8px}
+.ai-recap-panel button,.ai-recap-panel select{font:inherit;color:#29263a;background:white;border:1px solid #cbc9d8;border-radius:8px;padding:8px 12px;min-height:40px;width:auto;cursor:pointer}
+.ai-recap-panel button:disabled{opacity:.5;cursor:default}.ai-recap-panel :focus-visible{outline:3px solid #62519a;outline-offset:3px}.ai-recap-settings{display:grid;gap:14px}.ai-recap-settings>label{display:grid;gap:6px}
+.ai-recap-settings>.ai-recap-consent{display:flex;align-items:flex-start;gap:10px}.ai-recap-consent input{width:18px;height:18px;min-width:18px;accent-color:#51466e;margin-top:3px}.ai-recap-help{color:#666273;font-size:13px}.ai-recap-notice{border-left:3px solid #ab7833;background:#fff8ed;padding:10px}
+.ai-recap-content{display:grid;gap:18px}.ai-recap-content ul{padding-left:20px;margin:0;display:grid;gap:12px}.ai-recap-content details{margin-top:6px}.ai-recap-content summary{cursor:pointer;color:#51466e;font-size:13px}.ai-recap-content blockquote{margin:8px 0;padding-left:12px;border-left:2px solid #cbc9d8;color:#615d6d;overflow-wrap:anywhere}.ai-recap-content p{overflow-wrap:anywhere}.ai-recap-publish{display:grid;gap:10px;border-top:1px solid #dddde7;padding-top:14px}
+.ai-recap-disclosure>summary{cursor:pointer;padding:8px 0}.ai-recap-panel select{min-width:0;max-width:100%}
+.meeting-popover .ai-recap-panel button{color:#29263a;background:#fff;border-color:#cbc9d8}.meeting-popover .ai-recap-panel button:hover:not(:disabled){background:#eeedf4}
+@media(max-width:540px){.ai-recap-panel{padding:14px}.ai-recap-panel select{width:100%}}

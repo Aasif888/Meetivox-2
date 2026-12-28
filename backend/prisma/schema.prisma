@@ -1,0 +1,375 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Initial identity mapping for future invite-only authentication.
+// No migrations have been applied. Never store transcript text here.
+model AppUser {
+  id             String   @id @default(uuid()) @db.Uuid
+  supabaseUserId String   @unique @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+}
+
+// Clerk IDs are strings. These models deliberately do not reuse the legacy
+// Supabase identity mapping above. Only the trusted room flow may create a
+// meeting or mark a participant as having joined.
+model Meeting {
+  aiRecap             MeetingAiRecap?
+  meetingType         String @default("MEETING")
+  webinar             Webinar?
+  id                  String   @id @db.Uuid
+  ownerId             String
+  title               String
+  roomName            String   @unique
+  recordingEnabled    Boolean  @default(false)
+  recordingNoticeAt   DateTime? @db.Timestamptz(6)
+  startedAt           DateTime? @db.Timestamptz(6)
+  endedAt             DateTime? @db.Timestamptz(6)
+  recapAudience       String   @default("HOST")
+  allowDownloads      Boolean  @default(false)
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  hostName            String?
+  scheduledAt         DateTime? @db.Timestamptz(6)
+  timezone            String @default("UTC")
+  durationMinutes     Int @default(60)
+  expiresAt           DateTime? @db.Timestamptz(6)
+  cancelledAt         DateTime? @db.Timestamptz(6)
+  roomClosedAt        DateTime? @db.Timestamptz(6)
+  locked              Boolean @default(false)
+  accessMode          String @default("SIGNED_IN")
+  waitingRoom         Boolean @default(true)
+  joinBeforeHost      Boolean @default(false)
+  maxParticipants     Int @default(6)
+  passcodeHash        String?
+  creationKey         String? @db.Uuid
+  guests              MeetingGuest[]
+  access              MeetingAccess[]
+  admissions          MeetingAdmission[]
+  participants        MeetingParticipant[]
+  recording           Recording?
+  collaboration       MeetingCollaboration?
+  boardAssets         MeetingBoardAsset[]
+  operations          MeetingOperation[]
+  @@index([ownerId])
+  @@unique([ownerId, creationKey])
+  @@index([meetingType, ownerId])
+}
+
+model MeetingParticipant {
+  meetingId String @db.Uuid
+  userId    String
+  joinedAt  DateTime? @db.Timestamptz(6)
+  displayName String?
+  reservedUntil DateTime? @db.Timestamptz(6)
+  leftAt DateTime? @db.Timestamptz(6)
+  removedAt DateTime? @db.Timestamptz(6)
+  participantSid String?
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  @@id([meetingId, userId])
+  @@index([userId])
+}
+
+model Recording {
+  summary         RecordingSummary?
+  transcript      RecordingTranscript?
+  id              String @id @db.Uuid
+  meetingId       String @unique @db.Uuid
+  ownerId         String
+  objectKey       String @unique
+  versionId       String?
+  egressId        String? @unique
+  status          String @default("STARTING")
+  sizeBytes       BigInt @default(0)
+  durationSeconds Float?
+  errorCode       String?
+  partialCapture  Boolean @default(false)
+  expiresAt       DateTime? @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @db.Timestamptz(6)
+  meeting         Meeting @relation(fields: [meetingId], references: [id])
+  @@index([ownerId, createdAt])
+  @@index([status])
+}
+
+// Private backend-only data. Access follows the parent recording on every read.
+model MeetingAiRecap {
+  meetingId String @id @db.Uuid
+  enabled Boolean @default(false)
+  language String @default("multi")
+  requestedBy String
+  consentedAt DateTime @default(now()) @db.Timestamptz(6)
+  published Boolean @default(false)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+}
+
+model RecordingSummary {
+  recordingId String @id @db.Uuid
+  status String @default("WAITING_TRANSCRIPT")
+  attempts Int @default(0)
+  runId String? @db.Uuid
+  model String?
+  content Json?
+  errorCode String?
+  startedAt DateTime? @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  @@index([status, nextAttemptAt])
+}
+
+model RecordingTranscript {
+  recordingId String @id @db.Uuid
+  status String @default("QUEUED")
+  language String @default("multi")
+  model String @default("nova-3")
+  requestedBy String
+  attempts Int @default(0)
+  runId String? @db.Uuid
+  text String?
+  segments Json?
+  errorCode String?
+  startedAt DateTime? @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
+}
+
+model RecordingWebhook {
+  id          String @id
+  processedAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model MeetingGuest {
+  id String @id @db.Uuid
+  meetingId String @db.Uuid
+  tokenHash String @unique
+  displayName String
+  expiresAt DateTime @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+}
+model MeetingAccess {
+  meetingId String @db.Uuid
+  principalId String
+  expiresAt DateTime @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  @@id([meetingId, principalId])
+}
+model MeetingAdmission {
+  meetingId String @db.Uuid
+  principalId String
+  displayName String
+  status String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  @@id([meetingId, principalId])
+  @@index([status, lastSeenAt])
+}
+model MeetingRateLimit {
+  key String @id
+  count Int
+  expiresAt DateTime @db.Timestamptz(6)
+}
+
+model MeetingCollaboration {
+  meetingId String @id @db.Uuid
+  version Int @default(0)
+  state Json
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+}
+model MeetingBoardAsset {
+  meetingId String @db.Uuid
+  id String
+  dataUrl String
+  bytes Int
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  @@id([meetingId, id])
+}
+model MeetingOperation {
+  meetingId String @db.Uuid
+  id String @db.Uuid
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  @@id([meetingId, id])
+}
+
+// Private webinar records are accessed only through the backend pg connection.
+enum RegistrationStatus {
+  PENDING_EMAIL
+  REGISTERED
+  CANCELLED
+}
+enum PresenceState {
+  RESERVED
+  ACTIVE
+  LEFT
+}
+enum EmailKind {
+  ACCESS
+  REMINDER
+  RESCHEDULED
+  CANCELLED
+}
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+  SUPPRESSED
+}
+model Webinar {
+  chatEnabled Boolean @default(true)
+  messages WebinarMessage[]
+  polls WebinarPoll[]
+  id String @id @default(uuid()) @db.Uuid
+  ownerId String
+  meetingId String @unique @db.Uuid
+  creationKey String @db.Uuid
+  slug String @unique
+  title String
+  description String?
+  hostName String?
+  scheduledAt DateTime @db.Timestamptz(6)
+  timezone String
+  durationMinutes Int @default(60)
+  maxAttendees Int @default(100)
+  recordingEnabled Boolean @default(false)
+  speakers Json?
+  startedAt DateTime? @db.Timestamptz(6)
+  endedAt DateTime? @db.Timestamptz(6)
+  endingAt DateTime? @db.Timestamptz(6)
+  cancelledAt DateTime? @db.Timestamptz(6)
+  roomEmptySince DateTime? @db.Timestamptz(6)
+  hostAbsentSince DateTime? @db.Timestamptz(6)
+  recordingStartedAt DateTime? @db.Timestamptz(6)
+  registeredCount Int @default(0)
+  attendedCount Int @default(0)
+  peakAttendees Int @default(0)
+  recapPublished Boolean @default(false)
+  recapRecordingId String? @db.Uuid
+  recapPublishedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  meeting Meeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
+  registrations WebinarRegistration[]
+  presence WebinarPresence[]
+  @@unique([ownerId,creationKey])
+  @@index([ownerId,scheduledAt])
+  @@index([ownerId,startedAt,endedAt])
+}
+model WebinarRegistration {
+  messages WebinarMessage[]
+  questionVotes WebinarQuestionVote[]
+  pollVotes WebinarPollVote[]
+  id String @id @default(uuid()) @db.Uuid
+  webinarId String @db.Uuid
+  email String
+  emailNormalized String
+  displayName String?
+  status RegistrationStatus @default(PENDING_EMAIL)
+  tokenVersion Int @default(1)
+  emailVerifiedAt DateTime? @db.Timestamptz(6)
+  emailBouncedAt DateTime? @db.Timestamptz(6)
+  firstJoinedAt DateTime? @db.Timestamptz(6)
+  lastJoinedAt DateTime? @db.Timestamptz(6)
+  anonymizedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  webinar Webinar @relation(fields:[webinarId],references:[id],onDelete:Cascade)
+  presence WebinarPresence?
+  emails WebinarEmailOutbox[]
+  @@unique([webinarId,emailNormalized])
+  @@index([webinarId,status])
+}
+model WebinarPresence {
+  id String @id @default(uuid()) @db.Uuid
+  webinarId String @db.Uuid
+  registrationId String @unique @db.Uuid
+  state PresenceState @default(RESERVED)
+  reservedUntil DateTime @db.Timestamptz(6)
+  activeAt DateTime? @db.Timestamptz(6)
+  leftAt DateTime? @db.Timestamptz(6)
+  participantSid String?
+  eventAt DateTime? @db.Timestamptz(6)
+  lastSeenAt DateTime? @db.Timestamptz(6)
+  webinar Webinar @relation(fields:[webinarId],references:[id],onDelete:Cascade)
+  registration WebinarRegistration @relation(fields:[registrationId],references:[id],onDelete:Cascade)
+  @@index([webinarId,state])
+  @@index([webinarId,reservedUntil])
+}
+model WebinarEmailOutbox {
+  id String @id @default(uuid()) @db.Uuid
+  registrationId String @db.Uuid
+  kind EmailKind
+  status EmailStatus @default(QUEUED)
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(6)
+  sentAt DateTime? @db.Timestamptz(6)
+  lastError String?
+  providerId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  registration WebinarRegistration @relation(fields:[registrationId],references:[id],onDelete:Cascade)
+  @@index([status,nextAttemptAt])
+  @@index([registrationId,createdAt])
+  @@index([providerId])
+}
+model WebinarWebhookEvent {
+  eventId String @id
+  receivedAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([receivedAt])
+}
+
+model WebinarMessage {
+  id String @id @db.Uuid
+  webinarId String @db.Uuid
+  registrationId String? @db.Uuid
+  kind String
+  body String
+  pinned Boolean @default(false)
+  answered Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  webinar Webinar @relation(fields:[webinarId],references:[id],onDelete:Cascade)
+  registration WebinarRegistration? @relation(fields:[registrationId],references:[id],onDelete:Cascade)
+  votes WebinarQuestionVote[]
+  @@index([webinarId,kind,createdAt])
+  @@index([registrationId])
+}
+model WebinarQuestionVote {
+  messageId String @db.Uuid
+  registrationId String @db.Uuid
+  message WebinarMessage @relation(fields:[messageId],references:[id],onDelete:Cascade)
+  registration WebinarRegistration @relation(fields:[registrationId],references:[id],onDelete:Cascade)
+  @@id([messageId,registrationId])
+  @@index([registrationId])
+}
+model WebinarPoll {
+  id String @id @db.Uuid
+  webinarId String @db.Uuid
+  question String
+  options Json
+  closed Boolean @default(false)
+  showResults Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  webinar Webinar @relation(fields:[webinarId],references:[id],onDelete:Cascade)
+  votes WebinarPollVote[]
+  @@index([webinarId,createdAt])
+}
+model WebinarPollVote {
+  pollId String @db.Uuid
+  registrationId String @db.Uuid
+  choice Int
+  poll WebinarPoll @relation(fields:[pollId],references:[id],onDelete:Cascade)
+  registration WebinarRegistration @relation(fields:[registrationId],references:[id],onDelete:Cascade)
+  @@id([pollId,registrationId])
+  @@index([registrationId])
+}
