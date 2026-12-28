@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { backgroundTimer } from '../common/background-timer';
 import { EgressInfo, EgressStatus } from 'livekit-server-sdk';
 import { RecordingDatabase } from './recording-database.service';
 import { B2StorageService } from './b2-storage.service';
@@ -191,6 +192,6 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
     } catch { /* A disconnected database must not crash the API. */ }
     finally { this.reconciling = false; }
   }
-  onModuleInit() { this.timer = setInterval(() => void this.reconcile(), 30000); this.timer.unref(); }
+  onModuleInit() { this.timer = backgroundTimer(() => this.reconcile(), 30000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 }

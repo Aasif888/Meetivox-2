@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { backgroundTimer } from '../common/background-timer';
 import { RecordingDatabase } from '../recordings/recording-database.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { RecordingRow } from '../recordings/recording-types';
@@ -95,6 +96,6 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
     } catch { /* Persisted jobs survive database outages. Never log transcript data. */ }
     finally { this.running = false; }
   }
-  onModuleInit() { this.timer = setInterval(() => void this.tick(), 5000); this.timer.unref(); }
+  onModuleInit() { this.timer = backgroundTimer(() => this.tick(), 5000); }
   onModuleDestroy() { this.stopped = true; clearInterval(this.timer); this.abort.abort(); }
 }

@@ -1,4 +1,5 @@
 import { auth } from '@clerk/nextjs/server';
+import { backendApiBaseUrl } from '@/lib/backend-url';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -9,7 +10,7 @@ export async function GET() {
   try {
     const token = await session.getToken();
     if (!token) return Response.json({ error: 'Your session has expired.' }, { status: 401, headers });
-    const base = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api').replace(/\/$/, '');
+    const base = backendApiBaseUrl();
     const response = await fetch(`${base}/dashboard`, {
       headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
       signal: AbortSignal.timeout(10000), redirect: 'error',

@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { cookies } from 'next/headers';
+import { backendApiBaseUrl } from '@/lib/backend-url';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 type Context = { params: Promise<{ path?: string[] }> };
@@ -45,7 +46,7 @@ async function proxy(request: Request, context: Context) {
     const cookieStore = await cookies();
     const guestSecret = path.length > 0 && idPattern.test(path[0]) ? cookieStore.get(`guest_${path[0]}`)?.value : undefined;
 
-    const base = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api').replace(/\/$/, '');
+    const base = backendApiBaseUrl();
     const query = new URL(request.url).searchParams;
     const allowedQuery = new URLSearchParams();
     for (const key of ['view', 'heartbeat', 'cursor', 'since']) {

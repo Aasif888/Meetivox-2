@@ -1,4 +1,5 @@
 import { auth } from '@clerk/nextjs/server';
+import { backendApiBaseUrl } from '@/lib/backend-url';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 type Context = { params: Promise<{ path?: string[] }> };
@@ -38,7 +39,7 @@ async function proxy(request: Request, context: Context) {
       if (!input || typeof input !== 'object' || Array.isArray(input) || input.consent !== true || !['multi', 'en', 'hi'].includes(input.language) || Object.keys(input).some(key => !['consent', 'language'].includes(key))) return Response.json({ message: 'Choose a supported language and confirm audio processing.' }, { status: 400, headers });
       body = JSON.stringify({ language: input.language, consent: true });
     }
-    const base = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api').replace(/\/$/, '');
+    const base = backendApiBaseUrl();
     const query = new URL(request.url).searchParams;
     const allowedQuery = new URLSearchParams();
     for (const key of ['limit', 'cursor', 'scope']) { const value = query.get(key); if (value) allowedQuery.set(key, value); }

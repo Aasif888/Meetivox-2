@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { backgroundTimer } from '../common/background-timer';
 import type { PoolClient } from 'pg';
 import type { WebhookEvent } from 'livekit-server-sdk';
 import { RecordingDatabase } from '../recordings/recording-database.service';
@@ -372,7 +373,7 @@ export class WebinarsService implements OnModuleInit, OnModuleDestroy {
                 await c.query(`INSERT INTO "WebinarEmailOutbox" (id,"registrationId",kind) SELECT gen_random_uuid(),r.id,'REMINDER' FROM "WebinarRegistration" r JOIN "Webinar" w ON w.id=r."webinarId" WHERE r.status='REGISTERED' AND r."emailBouncedAt" IS NULL AND w."cancelledAt" IS NULL AND w."endedAt" IS NULL AND w."scheduledAt">now() AND w."scheduledAt"<now()+interval '30 minutes' AND NOT EXISTS(SELECT 1 FROM "WebinarEmailOutbox" e WHERE e."registrationId"=r.id AND e.kind='REMINDER') ON CONFLICT DO NOTHING`);
         });
     }
-    onModuleInit() { this.timer = setInterval(() => void this.tick(), 30000); this.timer.unref(); }
+    onModuleInit() { this.timer = backgroundTimer(() => this.tick(), 30000); }
     onModuleDestroy() { if (this.timer)
         clearInterval(this.timer); }
 }

@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { auth } from '@clerk/nextjs/server';
+import { backendApiBaseUrl } from './backend-url';
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'};
 export async function webinarProxy(request:Request,path:string[],publicRoute=false){
  const tail=path.slice(1).join('/'),method=request.method;
@@ -14,7 +15,7 @@ export async function webinarProxy(request:Request,path:string[],publicRoute=fal
   if(!publicRoute){const session=await auth();const token=session.userId?await session.getToken():null;if(!token)return Response.json({message:'Sign in to manage your webinars.'},{status:401,headers});upstream.Authorization=`Bearer ${token}`;}
   let body:string|undefined;if(['POST','PATCH'].includes(method)){const raw=await request.text();if(raw.length>16384)return Response.json({message:'Request is too large.'},{status:413,headers});try{body=JSON.stringify(raw?JSON.parse(raw):{});}catch{return Response.json({message:'Invalid request.'},{status:400,headers});}}
   const query=new URLSearchParams();for(const k of ['view','cursor']){const v=new URL(request.url).searchParams.get(k);if(v)query.set(k,v);}
-  const base=(process.env.BACKEND_API_URL||'http://127.0.0.1:4000/api').replace(/\/$/,'');
+  const base=backendApiBaseUrl();
   const result=await fetch(`${base}/${publicRoute?'public/':''}webinars${path.length?'/'+path.join('/'):''}?${query}`,{method,headers:upstream,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)});
   if(!result.headers.get('content-type')?.includes('application/json'))throw Error();
   return Response.json(await result.json(),{status:result.status,headers});

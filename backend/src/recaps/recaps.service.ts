@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { backgroundTimer } from '../common/background-timer';
 import { RecordingDatabase } from '../recordings/recording-database.service';
 import { RecordingsService, requireUuid } from '../recordings/recordings.service';
 import { recordingError } from '../recordings/recording-types';
@@ -157,6 +158,6 @@ export class RecapsService implements OnModuleInit, OnModuleDestroy {
     } catch { /* Persisted jobs survive outages. Never log audio, transcript or credentials. */ }
     finally { this.running = false; }
   }
-  onModuleInit() { this.timer=setInterval(()=>void this.tick(),5000);this.timer.unref(); }
+  onModuleInit() { this.timer=backgroundTimer(()=>this.tick(),5000); }
   onModuleDestroy() { this.stopped=true;clearInterval(this.timer);this.abort.abort(); }
 }

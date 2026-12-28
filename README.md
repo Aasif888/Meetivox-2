@@ -89,6 +89,7 @@ Create `frontend/.env.local` and `backend/.env`. Environment files are intention
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Browser key for the Clerk application. |
 | `CLERK_SECRET_KEY` | Server-side Clerk authentication. |
 | `BACKEND_API_URL` | Backend API base URL; locally `http://127.0.0.1:4000/api`. |
+| `BACKEND_SERVICE_URL` | Vercel-managed frontend → backend binding. Do not add a value to environment files or the dashboard. |
 | `NEXT_PUBLIC_API_URL` | Optional API URL fallback used by some proxy routes. |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Optional Supabase client integration. Core database access runs through the backend. |
 
@@ -204,6 +205,37 @@ For deployment, set `NODE_ENV=production`, use HTTPS, configure production origi
 Run reviewed database migrations before starting the updated backend. Keep the backend process running for queued transcription, recap and email work. Recording-renderer and webhook URLs must be reachable by their providers.
 
 Never expose database passwords, signing keys or provider secrets through `NEXT_PUBLIC_*`. Retain backend authorization checks, keep environment files out of Git and run `npm audit` when reviewing dependency updates.
+
+### Vercel Services
+
+Import this repository with the project Root Directory set to the repository root, not `frontend/`. The root `vercel.json` defines `frontend` (Next.js) and `backend` (NestJS). Dependencies and builds belong to each service; there is no root npm installation.
+
+Public pages and browser `/api/*` requests go to Next.js. Its API handlers retain Clerk session handling, guest cookies, request-origin checks and input validation before calling NestJS. Only `/api/webhooks/livekit` and `/api/webhooks/resend` route directly to NestJS, whose existing signature verification remains required. Other backend routes are reachable through the frontend binding, not directly through public routing. Paths retain their `/api` prefix.
+
+Vercel injects `BACKEND_SERVICE_URL` into the frontend at function runtime. The server-only URL helper adds `/api` to that service base. Do not set the binding variable manually, expose it through `NEXT_PUBLIC_*`, or use it in middleware/build code. Existing standalone development continues to use `BACKEND_API_URL`.
+
+Use a current Vercel CLI from the repository root to exercise both services and the injected binding:
+
+```sh
+vercel dev --local
+```
+
+Local mode does not pull dashboard environment variables. Keep local credentials in the existing ignored environment files. On Vercel, configure the shared Clerk application and backend provider credentials, and set `FRONTEND_ORIGIN` and `WEBINAR_PUBLIC_ORIGIN` to the public HTTPS deployment origin. Set `LIVEKIT_RECORDING_TEMPLATE_URL` to that origin's `/recording-renderer` route. Configure provider callbacks at the two public webhook paths. The binding is only for the frontend's server-to-server calls; external providers need public URLs.
+
+**Background worker:** `backend/src/worker.ts` starts a Nest application context without an HTTP listener and reuses recording reconciliation, transcription, recap and webinar/email processing. Vercel HTTP functions skip these timer loops; a dedicated worker keeps them alive. Standalone local API development still starts its existing timers. Set `MEETIVOX_BACKGROUND_JOBS=false` on a standalone API process when a separate worker owns the same database; do not set it on the worker. No database schema or provider consent rules change.
+
+`backend/Dockerfile.worker` builds the worker with Node 24 and runs it as a non-root user. Its build context excludes local credentials, caches and generated files. Supply database/provider settings at runtime. A private database CA must be available at the configured runtime path; do not copy `.secrets` or `.env` into the image. The root config starts one `worker` daemon with 1 GiB memory in Sydney (`syd1`) on production deployments; functions use the same region. This matches the current database region, `ap-southeast-2`. A worker accesses the database and providers directly and needs no service binding or public route.
+
+To build and run it with Docker from the repository root:
+
+```sh
+docker build -f backend/Dockerfile.worker -t meetivox-worker backend
+docker run --rm --env-file backend/.env meetivox-worker
+```
+
+Use isolated test configuration for smoke checks. The runtime env file must include any settings normally supplied by `.env.clerk.local`; the image contains neither file. Run only one standalone worker for a database unless concurrency behavior has been reviewed. Vercel rollout overlap can still briefly run old/new instances together; persisted job claims and email idempotency remain in the existing providers. Preview deployments must use separate data and provider settings; this worker entrypoint rejects non-production Vercel environments.
+
+[Vercel Daemons](https://vercel.com/docs/daemons/limits) use provisioned memory even when idle. Hobby currently allows 420 GB-hours and 5 active CPU-hours per month across the team. One 1 GiB instance reaches the memory quota in roughly 17.5 days of continuous operation; processing stops when either quota is exhausted. A Hobby demo is not a full-month always-on worker. Daemons do not run in `vercel dev`; test their Docker image separately.
 
 ## Current limitations
 

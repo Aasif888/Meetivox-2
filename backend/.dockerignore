@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!src/
+!src/**
+src/generated/
+**/.env*
+**/*.log
+**/*.pem
+**/*.key
+!Dockerfile.worker
