@@ -45,7 +45,7 @@ export function AiRecapPanel({ meetingId, webinarId, onPlay }: { meetingId?: str
       {data.status==='FAILED'&&<p className="ai-recap-help">{data.attempts>=3?'Summary attempt limit reached.':data.retryAt?`Retry after ${new Date(data.retryAt).toLocaleTimeString()}; transcription limits also apply.`:'Check provider configuration before retrying.'}</p>}
     </div>}
     {data.owner&&data.enabled&&<button type="button" disabled={busy} onClick={()=>void update({enabled:false,language:data.language})}>Turn off and remove summary</button>}
-    <p className="ai-recap-help">With host consent, processing starts after the recording is saved. Transient summary failures retry up to three attempts; interrupted requests require an explicit retry. Turning off cannot recall data already sent to a provider.</p>
+    <p className="ai-recap-help">With host consent, processing starts after the recording is saved. Temporary transcription and summary failures retry up to three attempts; interrupted requests require an explicit retry. Turning off cannot recall data already sent to a provider.</p>
     {data.content&&<SummaryContentView content={data.content} onPlay={onPlay}/>}
     {webinarId&&data.owner&&data.status==='READY'&&<div className="ai-recap-publish"><p>Review before publishing. A published summary is visible to anyone with the event link while the replay is published.</p><button type="button" disabled={busy} onClick={()=>void update({published:!data.published})}>{data.published?'Unpublish summary':'Publish reviewed summary'}</button></div>}
   </>}</section>;

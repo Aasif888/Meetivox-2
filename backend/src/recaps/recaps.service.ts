@@ -56,7 +56,7 @@ export class RecapsService implements OnModuleInit, OnModuleDestroy {
       recordingError: recording && ['STARTING','RECORDING','PROCESSING','FAILED'].includes(recording.status) ? recordingError(recording.errorCode) : null,
       error: summaryMessage(job?.errorCode || null), content: pref?.enabled && job?.status === 'READY' ? job.content : null,
       attempts: job?.attempts || 0, retryAt: job?.status === 'RETRY_WAIT' ? job.nextAttemptAt : job?.status === 'FAILED' ? new Date(job.updatedAt.getTime() + 60000) : null,
-      canRetry: owner && job?.status === 'FAILED' && job.attempts < 3 && (transcript?.attempts || 0) < 5 && job.updatedAt.getTime() + 60000 <= Date.now(),
+      canRetry: owner && job?.status === 'FAILED' && job.attempts < 3 && (transcript?.status !== 'FAILED' || transcript.attempts < 5) && job.updatedAt.getTime() + 60000 <= Date.now(),
       completedAt: job?.completedAt || null, partialCapture: recording?.partialCapture || false,
       configured: { transcription: this.speech.configured, summary: this.summaries.configured },
     };
@@ -133,13 +133,18 @@ export class RecapsService implements OnModuleInit, OnModuleDestroy {
               if (!rows[0]) return;
               const { rows: recordings } = await c.query<{ durationSeconds: number; sizeBytes: string }>(`SELECT "durationSeconds","sizeBytes" FROM "Recording" WHERE id=$1 AND status='READY' AND ("expiresAt" IS NULL OR "expiresAt">now()) FOR UPDATE`,[item.recordingId]);
               const recording = recordings[0];
-              if (!recording || !recording.durationSeconds || recording.durationSeconds>14400 || Number(recording.sizeBytes)>1000000000) throw new ConflictException('Recording exceeds transcription limits or is unavailable.');
+              if (!recording) throw new ConflictException('Recording is unavailable.');
+              if (!recording.durationSeconds || recording.durationSeconds>14400 || Number(recording.sizeBytes)>1000000000) throw new SummaryFailure('RECORDING_LIMIT');
               await c.query(`INSERT INTO "RecordingTranscript" ("recordingId","requestedBy",language) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[item.recordingId,item.requestedBy,rows[0].language]);
             });
           } else if (transcript.status === 'READY') {
             await this.db.query(`UPDATE "RecordingSummary" SET status=$2,"errorCode"=$3,"updatedAt"=now() WHERE "recordingId"=$1 AND status='WAITING_TRANSCRIPT'`,[item.recordingId,transcript.text?'QUEUED':'FAILED',transcript.text?null:'NO_SPEECH']);
           }
-        } catch { await this.db.query(`UPDATE "RecordingSummary" SET status='FAILED',"errorCode"='TRANSCRIPTION_FAILED',"updatedAt"=now() WHERE "recordingId"=$1 AND status='WAITING_TRANSCRIPT'`,[item.recordingId]); }
+        } catch (error) {
+          // A temporary database/schema outage has not spent a provider attempt.
+          if (error instanceof ServiceUnavailableException) continue;
+          await this.db.query(`UPDATE "RecordingSummary" SET status='FAILED',"errorCode"=$2,"updatedAt"=now() WHERE "recordingId"=$1 AND status='WAITING_TRANSCRIPT'`,[item.recordingId,error instanceof SummaryFailure ? error.code : 'TRANSCRIPTION_FAILED']);
+        }
       }
       if (!this.summaries.configured) return;
       const runId = randomUUID();

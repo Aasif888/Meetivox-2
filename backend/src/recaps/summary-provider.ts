@@ -13,6 +13,7 @@ export function summaryMessage(code: string | null) {
     PROVIDER_CONFIG: 'Gemini rejected the request or model. Check the configured model and project access.',
     INVALID_RESPONSE: 'Gemini returned an incomplete summary or invalid passage references. No summary was saved.',
     INPUT_LIMIT: 'This transcript exceeds the summary processing limit. No transcript was truncated or sent.',
+    RECORDING_LIMIT: 'Automatic transcription requires a recording up to 4 hours and 1 GB with a verified duration.',
     NO_SPEECH: 'No speech was detected. There is no transcript to summarize.',
     INTERRUPTED: 'Summary processing was interrupted or timed out. Retry explicitly; another provider charge may apply.',
     TRANSCRIPTION_FAILED: 'Transcription needs attention before a summary can be generated.',
@@ -27,7 +28,7 @@ export function parseSummary(value: unknown, segments: TranscriptSegment[]): Sum
     const points = input[key];
     if (!Array.isArray(points) || points.length > 20) throw new SummaryFailure('INVALID_RESPONSE');
     result[key] = points.map(point => {
-      if (!point || typeof point.text !== 'string' || !point.text.trim() || point.text.length > 1600 || !Number.isInteger(point.source) || !segments[point.source]) throw new SummaryFailure('INVALID_RESPONSE');
+      if (!point || typeof point !== 'object' || Array.isArray(point) || typeof point.text !== 'string' || !point.text.trim() || point.text.length > 1600 || !Number.isInteger(point.source) || !segments[point.source]) throw new SummaryFailure('INVALID_RESPONSE');
       const source = segments[point.source];
       return { text: point.text.trim(), source: point.source, start: source.start, quote: source.text.slice(0, 1000) };
     });

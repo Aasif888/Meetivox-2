@@ -10,6 +10,7 @@ export function transcriptionMessage(code: string | null) {
   const messages: Record<string, string> = {
     PROVIDER_AUTH: 'The transcription provider rejected its credentials. The workspace owner needs to check the Deepgram key and permissions.',
     PROVIDER_LIMIT: 'The transcription provider is rate-limited or has insufficient quota. Check the provider account before retrying.',
+    PROVIDER_RATE_LIMIT: 'Deepgram is rate-limited. Temporary failures retry automatically, up to three attempts.',
     PROVIDER_TIMEOUT: 'Transcription timed out. The provider may have processed the audio; retrying can incur another charge.',
     PROVIDER_UNAVAILABLE: 'The transcription provider could not complete the request. Please retry later.',
     INVALID_AUDIO: 'The provider could not read the recording audio. Check that the recording plays and contains speech.',
@@ -61,7 +62,7 @@ export class TranscriptionProvider {
       });
       if (!response.ok) {
         await response.body?.cancel();
-        throw new TranscriptionFailure([401, 403].includes(response.status) ? 'PROVIDER_AUTH' : response.status === 429 || response.status === 402 ? 'PROVIDER_LIMIT' : response.status === 504 ? 'PROVIDER_TIMEOUT' : [400, 422].includes(response.status) ? 'INVALID_AUDIO' : 'PROVIDER_UNAVAILABLE');
+        throw new TranscriptionFailure([401, 403].includes(response.status) ? 'PROVIDER_AUTH' : response.status === 429 ? 'PROVIDER_RATE_LIMIT' : response.status === 402 ? 'PROVIDER_LIMIT' : response.status === 504 ? 'PROVIDER_TIMEOUT' : [400, 422].includes(response.status) ? 'INVALID_AUDIO' : 'PROVIDER_UNAVAILABLE');
       }
       if (!response.headers.get('content-type')?.includes('application/json') || !response.body) {
         await response.body?.cancel(); throw new TranscriptionFailure('INVALID_RESPONSE');
@@ -80,7 +81,8 @@ export class TranscriptionProvider {
       return parseTranscript(data);
     } catch (error) {
       if (error instanceof TranscriptionFailure) throw error;
-      throw new TranscriptionFailure(signal?.aborted ? 'INTERRUPTED' : timeout.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_UNAVAILABLE');
+      // A lost connection does not prove the provider rejected the audio.
+      throw new TranscriptionFailure(timeout.aborted && !signal?.aborted ? 'PROVIDER_TIMEOUT' : 'INTERRUPTED');
     }
   }
 }

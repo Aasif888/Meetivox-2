@@ -25,9 +25,13 @@ export function RecordingPlayer({
   const initialSeek = useRef(false);
   useEffect(()=>{
     const video=videoRef.current;if(!video)return;
+    initialSeek.current=false;
+    // Restore the source after React's development effect cleanup, and reset
+    // playback state when a different recording or source passage is opened.
+    if(video.getAttribute('src')!==initialUrl){video.src=initialUrl;video.load();}
     playback.current=createRecordingPlayback(video,()=>renewRef.current(),(busy,error)=>{setRenewing(busy);setPlayerError(error);});
     return()=>{playback.current?.dispose();playback.current=null;video.pause();video.removeAttribute('src');video.load();};
-  },[]);
+  },[initialUrl,startTime]);
 
   return (
     <Dialog title={title} onClose={onClose}>

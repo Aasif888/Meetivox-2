@@ -11,8 +11,13 @@ const pending = ['STARTING', 'RECORDING', 'PROCESSING'];
 export function requireUuid(value: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new BadRequestException('Invalid recording or meeting identifier.');
 }
+export function outputFiles(info: EgressInfo) {
+  // Single-file Egress responses can use result.file instead of fileResults.
+  // Both are part of the SDK protocol and may arrive via polling or webhooks.
+  return [...info.fileResults, ...(info.result.case === 'file' ? [info.result.value] : [])];
+}
 export function outputKeys(info: EgressInfo) {
-  const keys = info.fileResults.map(file => file.filename);
+  const keys = outputFiles(info).map(file => file.filename);
   if (info.request.case === 'roomComposite') keys.push(...info.request.value.fileOutputs.map(file => file.filepath));
   return keys;
 }
@@ -133,7 +138,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
       let bytes = 0, duration: number | null = null, version: string | null = null, error: string | null = null;
       const terminal = [EgressStatus.EGRESS_COMPLETE, EgressStatus.EGRESS_LIMIT_REACHED, EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ABORTED].includes(info.status);
       if (terminal) {
-        const file = info.fileResults.find(file => file.filename === row.objectKey);
+        const file = outputFiles(info).find(file => file.filename === row.objectKey);
         if (file && [EgressStatus.EGRESS_COMPLETE, EgressStatus.EGRESS_LIMIT_REACHED].includes(info.status)) {
           const object = await this.storage.inspect(row.objectKey); // Failed HEAD rolls back event, allowing webhook retry.
           if (file.size <= 0n || BigInt(object.bytes) !== file.size || file.duration <= 0n) throw new ServiceUnavailableException('Recording output verification is incomplete. Waiting for a valid duration and matching file size.');

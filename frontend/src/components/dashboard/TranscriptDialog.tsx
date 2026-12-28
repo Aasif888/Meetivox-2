@@ -54,7 +54,7 @@ export function TranscriptDialog({ recording, onClose, onPlay }: { recording: Re
     {requestError && <p className="transcript-notice" role="alert">{requestError}</p>}
     {!data && !error && <p role="status">Loading transcript…</p>}
     {data && <>
-      <p className="transcript-status" role="status">{labels[data.status]}{data.completedAt && ` · ${new Date(data.completedAt).toLocaleString()}`}</p>
+      <p className="transcript-status" role="status">{data.status === 'QUEUED' && data.retryAt ? `Retrying transcription after ${new Date(data.retryAt).toLocaleTimeString()}` : labels[data.status]}{data.completedAt && ` · ${new Date(data.completedAt).toLocaleString()}`}</p>
       {data.error && <p className="transcript-notice" role="alert">{data.error}</p>}
       {recording.partialCapture && <p className="transcript-notice">This is a partial recording. The transcript covers only captured audio.</p>}
       {['QUEUED', 'PROCESSING'].includes(data.status) && <p>You can close this window. Processing continues on the server; this view checks for the result while open.</p>}

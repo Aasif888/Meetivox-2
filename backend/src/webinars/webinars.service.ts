@@ -194,7 +194,12 @@ export class WebinarsService implements OnModuleInit, OnModuleDestroy {
         return result;
     }
     async end(id: string, owner: string) { const w = await this.owner(id, owner); if (w.endedAt)
-        return { ended: true }; await this.db.query(`UPDATE "Webinar" SET "endingAt"=COALESCE("endingAt",now()) WHERE id=$1`, [id]); await this.recording(id, owner, 'stop'); const rows = await this.db.query<{
+        return { ended: true }; await this.db.query(`UPDATE "Webinar" SET "endingAt"=COALESCE("endingAt",now()) WHERE id=$1`, [id]);
+        // A pending start or an uncertain stop must not trap everyone in the room.
+        // Closing the room disconnects the recorder; reconciliation checks its final output.
+        try { await this.recording(id, owner, 'stop'); }
+        catch { this.metric('recording_stop_pending', id, undefined, 'reconcile'); }
+        const rows = await this.db.query<{
         id: string;
     }>(`SELECT id FROM "WebinarRegistration" WHERE "webinarId"=$1`, [id]); await this.rooms.close(await this.room(w), ['host:' + owner, ...rows.map(r => 'attendee:' + r.id)]); await this.db.transaction(async (c) => { await c.query(`UPDATE "Webinar" SET "endedAt"=COALESCE("endedAt",now()) WHERE id=$1`, [id]); await c.query(`UPDATE "Meeting" SET "endedAt"=COALESCE("endedAt",now()),"roomClosedAt"=now() WHERE id=$1 AND "meetingType"='WEBINAR'`, [w.meetingId]); await c.query(`UPDATE "WebinarPresence" SET state='LEFT',"participantSid"=NULL,"leftAt"=now() WHERE "webinarId"=$1`, [id]); }); this.metric('ended', id); return { ended: true }; }
     async cancel(id: string, owner: string) { await this.owner(id, owner); await this.db.transaction(async (c) => { const w = (await c.query<Webinar>(`SELECT * FROM "Webinar" WHERE id=$1 FOR UPDATE`, [id])).rows[0]; if (w.cancelledAt)

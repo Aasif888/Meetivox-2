@@ -88,15 +88,21 @@ export class B2StorageService {
     finally { client.destroy(); }
   }
 
-  async signedUrl(key: string, versionId: string | null, download: boolean) {
+  async transcriptionUrl(key: string, versionId: string | null) {
+    // Allow the provider's ten-minute request window plus download/queue time.
+    // This URL stays server-side; browser playback links still expire in two minutes.
+    return this.signedUrl(key, versionId, false, 900);
+  }
+
+  async signedUrl(key: string, versionId: string | null, download: boolean, expiresIn: 120 | 900 = 120) {
     await this.assertPrivate();
     const { client, config } = this.connection();
     try {
       const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: config.bucket, Key: key,
         VersionId: versionId ?? undefined, ResponseContentType: 'video/mp4',
         ResponseContentDisposition: `${download ? 'attachment' : 'inline'}; filename="meetivox-recording.mp4"`,
-        ResponseCacheControl: 'private, no-store' }), { expiresIn: 120 });
-      return { url, expiresAt: new Date(Date.now() + 120000).toISOString() };
+        ResponseCacheControl: 'private, no-store' }), { expiresIn });
+      return { url, expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString() };
     } finally { client.destroy(); }
   }
 

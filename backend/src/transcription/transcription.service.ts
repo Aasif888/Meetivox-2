@@ -9,6 +9,7 @@ import { TranscriptionFailure, TranscriptionProvider, TranscriptSegment, transcr
 
 type Job = { recordingId: string; status: string; language: string; model: string; requestedBy: string; attempts: number; runId: string | null; text: string | null; segments: TranscriptSegment[] | null; errorCode: string | null; updatedAt: Date; completedAt: Date | null };
 const usable = (row: RecordingRow) => row.status === 'READY' && !(row.expiresAt && row.expiresAt.getTime() <= Date.now());
+const retryableErrors = ['PROVIDER_RATE_LIMIT', 'PROVIDER_UNAVAILABLE', 'STORAGE_UNAVAILABLE'];
 
 @Injectable()
 export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
@@ -23,7 +24,8 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
   }
   private dto(job: Job | undefined, row: RecordingRow, userId: string) {
     const owner = row.ownerId === userId;
-    const retryAt = job?.status === 'FAILED' ? new Date(job.updatedAt.getTime() + 60000) : null;
+    const retrying = job?.status === 'QUEUED' && retryableErrors.includes(job.errorCode || '');
+    const retryAt = job && (job.status === 'FAILED' || retrying) ? new Date(job.updatedAt.getTime() + (retrying && job.attempts > 1 ? 300000 : 60000)) : null;
     return {
       status: job?.status || 'NOT_STARTED', language: job?.language || 'multi', model: job?.model || 'nova-3', provider: 'Deepgram',
       configured: this.provider.configured, canGenerate: owner && this.provider.configured && (!job || job.status === 'FAILED' && job.attempts < 5 && (!retryAt || retryAt.getTime() <= Date.now())),
@@ -74,7 +76,8 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
       const runId = randomUUID();
       const [job] = await this.db.query<Job>(`UPDATE "RecordingTranscript" SET status='PROCESSING',"runId"=$1,"startedAt"=now(),"updatedAt"=now(),attempts=attempts+1
         WHERE "recordingId"=(SELECT t."recordingId" FROM "RecordingTranscript" t JOIN "Recording" r ON r.id=t."recordingId"
-          WHERE t.status='QUEUED' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now()) ORDER BY t."createdAt" LIMIT 1 FOR UPDATE OF t SKIP LOCKED) RETURNING *`, [runId]);
+          WHERE t.status='QUEUED' AND t.attempts<5 AND (t."errorCode" IS NULL OR t."updatedAt"<=now()-(CASE WHEN t.attempts=1 THEN 60 ELSE 300 END * interval '1 second'))
+          AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now()) ORDER BY t."createdAt" LIMIT 1 FOR UPDATE OF t SKIP LOCKED) RETURNING *`, [runId]);
       if (!job) return;
       try {
         // Job scope comes from the stored parent, never a client-supplied type.
@@ -83,7 +86,7 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
         const recording = await this.recordings.accessible(job.recordingId, job.requestedBy, parent.meetingType);
         if (!usable(recording)) throw new TranscriptionFailure('STORAGE_UNAVAILABLE');
         let url: string;
-        try { url = (await this.storage.signedUrl(recording.objectKey, recording.versionId, false)).url; }
+        try { url = (await this.storage.transcriptionUrl(recording.objectKey, recording.versionId)).url; }
         catch { throw new TranscriptionFailure('STORAGE_UNAVAILABLE'); }
         const result = await this.provider.transcribe(url, job.language, this.abort.signal);
         // Late results cannot resurrect deleted data or overwrite a newer attempt.
@@ -91,7 +94,8 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
           FROM "Recording" r WHERE t."recordingId"=$1 AND t."runId"=$2 AND t.status='PROCESSING' AND r.id=t."recordingId" AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`, [job.recordingId, runId, result.text, JSON.stringify(result.segments)]);
       } catch (error) {
         const code = error instanceof TranscriptionFailure ? error.code : 'INTERRUPTED';
-        await this.db.query(`UPDATE "RecordingTranscript" SET status='FAILED',"errorCode"=$3,"runId"=NULL,"updatedAt"=now() WHERE "recordingId"=$1 AND "runId"=$2 AND status='PROCESSING'`, [job.recordingId, runId, code]);
+        const retry = retryableErrors.includes(code) && job.attempts < 3;
+        await this.db.query(`UPDATE "RecordingTranscript" SET status=$4,"errorCode"=$3,"runId"=NULL,"updatedAt"=now() WHERE "recordingId"=$1 AND "runId"=$2 AND status='PROCESSING'`, [job.recordingId, runId, code, retry ? 'QUEUED' : 'FAILED']);
       }
     } catch { /* Persisted jobs survive database outages. Never log transcript data. */ }
     finally { this.running = false; }
