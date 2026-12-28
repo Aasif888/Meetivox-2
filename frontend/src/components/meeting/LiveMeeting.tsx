@@ -4,6 +4,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track, Participant, DisconnectReason } from 'livekit-client';
 import { Camera, Mic, MicOff, MonitorUp, Phone, Copy, Maximize, Users, MessageSquareText, Hand, MoreHorizontal, Settings2, X, Info, ChevronDown, PenLine, Send, Check, Smile, Focus, PanelRight, Volume2 } from 'lucide-react';
 import { MeetingDetails, meetingPath, meetingRequest } from '@/lib/meeting-api';
+import { guardMeetingNavigation } from '@/lib/meeting-navigation';
+import { useMeetingShareUrl } from '@/components/auth/AppProviders';
 import { MediaPreferences } from './usePreviewMedia';
 import { LocalRecordingActions, useLocalRecording } from '../local-recording/LocalRecording';
 import { RecordingActions, useRecordingControl } from './RecordingControl';
@@ -56,7 +58,7 @@ function OffIcon({ camera = false }: { camera?: boolean }) {
 function callName(name: string) {
   return name === name.toLocaleUpperCase() ? name.toLocaleLowerCase().replace(/(^|\s)\p{L}/gu, letter => letter.toLocaleUpperCase()) : name;
 }
-export function LiveMeeting({ room, meeting, preferences, onExit }: { room: Room; meeting: MeetingDetails; preferences: MediaPreferences; onExit: (ended: boolean, reason?: 'removed' | 'disconnected') => void }) {
+export function LiveMeeting({ room, meeting, preferences, onExit, onLeavePage }: { room: Room; meeting: MeetingDetails; preferences: MediaPreferences; onExit: (ended: boolean, reason?: 'removed' | 'disconnected') => void; onLeavePage: () => void }) {
   const [, render] = useState(0); const [now, setNow] = useState(Date.now());
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const lock = useRef(false);
   const [panel, setPanel] = useState<'people' | 'chat' | null>(null); const [modal, setModal] = useState<'settings' | 'info' | 'leave' | null>(null);
@@ -80,6 +82,15 @@ export function LiveMeeting({ room, meeting, preferences, onExit }: { room: Room
   const chatList = useRef<HTMLDivElement>(null); const followChat = useRef(true); const previousPanel = useRef<typeof panel>(null);
   const [dismissedUnmute, setDismissedUnmute] = useState(''); const [copied, setCopied] = useState(false);
   const exiting = useRef(false); const container = useRef<HTMLDivElement>(null);
+  const shareUrl = useMeetingShareUrl();
+  const leavingPage = useRef(false);
+  const releaseNavigation = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const dispose = guardMeetingNavigation(() => { leavingPage.current = true; setPopup(null); setModal('leave'); });
+    releaseNavigation.current = dispose;
+    return () => { dispose(); releaseNavigation.current = null; };
+  }, []);
+  function closeDialog() { if (busy) return; leavingPage.current = false; setModal(null); }
   const collaboration = useCollaboration(meeting.id); const state = collaboration.state;
   const local = room.localParticipant;
   const [stage, setStage] = useState<'video' | 'screen' | 'board'>('video');
@@ -196,7 +207,7 @@ export function LiveMeeting({ room, meeting, preferences, onExit }: { room: Room
   }
   async function leave(end: boolean) {
     if (boardUnsaved && !window.confirm('Some whiteboard changes are not saved. Leave anyway and discard those changes?')) return;
-    await action(async () => { if(!await localRecording.prepareLeave())return; if (end) await meetingRequest(`/${meeting.id}/end`, {}); exiting.current = true; await room.disconnect(); onExit(end); });
+    await action(async () => { if(!await localRecording.prepareLeave())return; if (end) await meetingRequest(`/${meeting.id}/end`, {}); exiting.current = true; await room.disconnect(); releaseNavigation.current?.(); onExit(end); if (leavingPage.current) onLeavePage(); });
   }
   async function decide(principalId: string, choice: 'admit' | 'reject') {
     await action(async () => { await meetingRequest(`/${meeting.id}/decide`, { principalId, action: choice }); setWaiting(previous => principalId === 'all' ? [] : previous.filter(item => item.principalId !== principalId)); });
@@ -212,7 +223,7 @@ export function LiveMeeting({ room, meeting, preferences, onExit }: { room: Room
   async function switchDevice(kind: MediaDeviceKind, value: string) {
     await action(async () => { const success = await room.switchActiveDevice(kind, value || 'default'); if (!success) throw new Error('The device could not be selected. Try another device.'); savePrefs({ ...prefs, [kind === 'videoinput' ? 'cameraId' : kind === 'audioinput' ? 'microphoneId' : 'speakerId']: value }); });
   }
-  async function copyInvite() { await action(async () => { await navigator.clipboard.writeText(`${location.origin}${meetingPath(meeting.id)}`); setCopied(true); }); }
+  async function copyInvite() { await action(async () => { await navigator.clipboard.writeText(shareUrl(meeting.id)); setCopied(true); }); }
   const people: Participant[] = [local, ...room.remoteParticipants.values()];
   const resolved=resolveRoomLayout(people,local.identity,hideSelf,layout,pinned,state?.spotlightTarget,activeSpeaker);
   const {visible,focusId,spotlightId}=resolved;
@@ -320,9 +331,9 @@ export function LiveMeeting({ room, meeting, preferences, onExit }: { room: Room
         {meeting.isHost && <div className="menu-group"><><RecordingActions control={recording} />{meeting.isHost && <LocalRecordingActions control={localRecording}/>}</><button className="room-danger-text" onClick={() => { setPopup(null); setModal('leave'); }}>End meeting for everyone…</button></div>}
       </div>}
     </MeetingPopover>}
-    {modal && <Dialog title={{ settings: 'Camera and audio', info: 'Meeting information', leave: 'Leave meeting?' }[modal]} onClose={() => setModal(null)} className="room-dialog">
+    {modal && <Dialog title={{ settings: 'Camera and audio', info: 'Meeting information', leave: 'Leave meeting?' }[modal]} onClose={closeDialog} className="room-dialog">
       {modal === 'info' && <div className="room-dialog-content"><h3>{meeting.title}</h3>{meeting.hostName && <p>Hosted by {meeting.hostName}</p>}<p>Meeting duration: {elapsedText || 'Not available yet'}</p><p>{room.isRecording ? 'This meeting is being recorded.' : announced ? 'The host announced recording. Recording is not currently active.' : 'Recording is not currently active.'}</p><button onClick={copyInvite}>{copied ? <Check size={18} /> : <Copy size={18} />}{copied ? 'Link copied' : 'Copy invitation link'}</button><a href={`${meetingPath(meeting.id)}/notes`} target="_blank" rel="noopener noreferrer">Open meeting notes</a></div>}
-      {modal === 'leave' && <div className="room-dialog-content"><p>{meeting.isHost ? 'Leave to keep the meeting open for people already here, or end it for everyone. New arrivals wait for you. An empty room closes after five minutes.' : 'You can return through Pre-Join if the meeting is still open and the host permits it.'}</p><button disabled={busy} onClick={() => leave(false)}>Leave meeting</button>{meeting.isHost && <button className="room-danger" disabled={busy} onClick={() => { if (window.confirm('End this meeting for everyone? This cannot be undone.')) void leave(true); }}>End meeting for everyone</button>}</div>}
+      {modal === 'leave' && <div className="room-dialog-content"><p>{meeting.isHost ? 'Leave to keep the meeting open for people already here, or end it for everyone. New arrivals wait for you. An empty room closes after five minutes.' : 'You can return through Pre-Join if the meeting is still open and the host permits it.'}</p><button disabled={busy} onClick={closeDialog}>Stay in meeting</button><button disabled={busy} onClick={() => leave(false)}>Leave meeting</button>{meeting.isHost && <button className="room-danger" disabled={busy} onClick={() => { if (window.confirm('End this meeting for everyone? This cannot be undone.')) void leave(true); }}>End meeting for everyone</button>}</div>}
       {modal === 'settings' && <div className="room-dialog-content"><p>Choose devices for this call and your next Pre-Join.</p>{(['audioinput','videoinput','audiooutput'] as const).map(kind => <label key={kind}>{kind === 'audioinput' ? 'Microphone' : kind === 'videoinput' ? 'Camera' : 'Speaker'}<select disabled={busy || (kind === 'audiooutput' && !('setSinkId' in HTMLMediaElement.prototype))} value={kind === 'audioinput' ? prefs.microphoneId : kind === 'videoinput' ? prefs.cameraId : prefs.speakerId} onChange={event => switchDevice(kind,event.target.value)}><option value="">System default</option>{devices.filter(device => device.kind === kind).map((device,index) => <option value={device.deviceId} key={device.deviceId}>{device.label || `${kind === 'videoinput' ? 'Camera' : 'Audio device'} ${index+1}`}</option>)}</select></label>)}{!('setSinkId' in HTMLMediaElement.prototype) && <p>Speaker selection is unavailable in this browser. Use your system audio settings.</p>}<button onClick={testSpeaker}><Volume2 size={17} />Test speaker</button><label className="room-switch-row"><span>Mirror my preview</span><button role="switch" aria-label="Mirror my preview" aria-checked={prefs.mirror} className="room-switch" onClick={() => savePrefs({ ...prefs, mirror: !prefs.mirror })}><i /></button></label><p>Mirroring only affects your preview. If a device is missing, allow camera/microphone access in browser settings and reconnect it. Screen audio depends on your browser and sharing choice.</p></div>}
     </Dialog>}
   </div>;

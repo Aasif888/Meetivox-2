@@ -3,12 +3,14 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { meetingPath, meetingRequest, MeetingDetails } from '@/lib/meeting-api';
+import { useMeetingShareUrl } from '@/components/auth/AppProviders';
 
 export function CreateMeetingForm({ scheduled = false, onClose }: { scheduled?: boolean; onClose: () => void }) {
   const router = useRouter(); const creationKey = useRef(''); const locked = useRef(false);
+  const shareUrl = useMeetingShareUrl();
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [created, setCreated] = useState<MeetingDetails | null>(null); const [copied, setCopied] = useState(false);
-  if (created) return <div className="meeting-form"><p>Your meeting is scheduled. Share its link with your guests.</p><strong>{created.title}</strong><p>{created.scheduledAt && new Date(created.scheduledAt).toLocaleString()} · {created.timezone}</p><button className="ws-button" onClick={async () => { try { await navigator.clipboard.writeText(`${location.origin}${meetingPath(created.id)}`); setCopied(true); } catch { setError('Copy failed. Open the meeting and copy its address.'); } }}>{copied ? 'Link copied' : 'Copy meeting link'}</button><Link href={meetingPath(created.id)} className="ws-button secondary">Open Pre-Join</Link>{error && <p role="alert">{error}</p>}<button className="ws-button secondary" onClick={onClose}>Done</button></div>;
+  if (created) return <div className="meeting-form"><p>Your meeting is scheduled. Share its link with your guests.</p><strong>{created.title}</strong><p>{created.scheduledAt && new Date(created.scheduledAt).toLocaleString()} · {created.timezone}</p><button className="ws-button" onClick={async () => { try { await navigator.clipboard.writeText(shareUrl(created.id)); setCopied(true); } catch { setError('Copy failed. Open the meeting and copy its address.'); } }}>{copied ? 'Link copied' : 'Copy meeting link'}</button><Link href={meetingPath(created.id)} className="ws-button secondary">Open Pre-Join</Link>{error && <p role="alert">{error}</p>}<button className="ws-button secondary" onClick={onClose}>Done</button></div>;
   return <form className="meeting-form" onSubmit={async event => {
     event.preventDefault(); if (locked.current) return; locked.current = true; setBusy(true); setError('');
     const values = new FormData(event.currentTarget);

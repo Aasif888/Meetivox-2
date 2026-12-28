@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth, useClerk, useUser, UserButton } from '@clerk/nextjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, Mic, MicOff, Settings2, ArrowLeft, Circle, ChevronDown } from 'lucide-react';
@@ -10,6 +11,7 @@ import { DeviceSettings } from './DeviceSettings';
 import { LiveMeeting } from './LiveMeeting';
 
 export function MeetingEntry({ meetingId }: { meetingId: string }) {
+  const router = useRouter();
   const { isLoaded, userId } = useAuth(); const { user } = useUser(); const clerk = useClerk();
   const media = usePreviewMedia(); const preview = useRef<HTMLVideoElement>(null);
   const [data, setData] = useState<MeetingEntryData | null>(null); const [error, setError] = useState('');
@@ -21,6 +23,7 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
   const valid = validMeetingId(meetingId);
   const returnPath = meetingPath(meetingId);
   const signIn = `/sign-in?redirect_url=${encodeURIComponent(returnPath)}`;
+  const backPath = userId ? '/dashboard' : '/';
   const refresh = useCallback(async (signal?: AbortSignal, heartbeat = false) => {
     try { const result = await meetingRequest(`/${meetingId}/status${heartbeat ? '?heartbeat=true' : ''}`, undefined, signal); if (mounted.current && !signal?.aborted) { setData(result); setError(''); } }
     catch (cause) { if (mounted.current && !signal?.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the meeting.'); }
@@ -67,11 +70,11 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
     {!room && <header className="meeting-header">
       <Link href={userId ? '/dashboard' : '/'} className="meeting-brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>Meetivox</span></Link>
       <div className="meeting-header-actions">
-        <Link href={userId ? '/meetings' : '/'} className="meeting-back"><ArrowLeft size={18} /><span>Back</span></Link>
+        <Link href={backPath} replace className="meeting-back"><ArrowLeft size={18} /><span>Back</span></Link>
         {isLoaded && (userId ? <UserButton /> : <Link href={signIn}>Sign in</Link>)}
       </div>
     </header>}
-    {room && joinedMeeting ? <LiveMeeting room={room} meeting={joinedMeeting} preferences={media.preferences} onExit={onExit} /> : exit ? <main className="meeting-exit"><h1>{exit === 'ended' ? 'This meeting has ended.' : exit === 'removed' ? 'You were removed from this meeting.' : exit === 'disconnected' ? 'You disconnected from the meeting.' : 'You left the meeting.'}</h1><p>Your camera and microphone are off.</p>{(exit === 'left' || exit === 'disconnected') && <button className="ws-button" onClick={() => { setExit(null); setLoading(true); void refresh(); }}>Return to Pre-Join</button>}<Link className="ws-button secondary" href={userId ? '/dashboard' : '/'}>{userId ? 'Back to dashboard' : 'Back to Meetivox'}</Link>{userId && <Link href="/recaps">View available recordings and recaps</Link>}</main> : <main className="prejoin-main">
+    {room && joinedMeeting ? <LiveMeeting room={room} meeting={joinedMeeting} preferences={media.preferences} onExit={onExit} onLeavePage={() => router.replace(backPath)} /> : exit ? <main className="meeting-exit"><h1>{exit === 'ended' ? 'This meeting has ended.' : exit === 'removed' ? 'You were removed from this meeting.' : exit === 'disconnected' ? 'You disconnected from the meeting.' : 'You left the meeting.'}</h1><p>Your camera and microphone are off.</p>{(exit === 'left' || exit === 'disconnected') && <button className="ws-button" onClick={() => { setExit(null); setLoading(true); void refresh(); }}>Return to Pre-Join</button>}<Link className="ws-button secondary" href={backPath} replace>{userId ? 'Back to dashboard' : 'Back to Meetivox'}</Link>{userId && <Link href="/recaps">View available recordings and recaps</Link>}</main> : <main className="prejoin-main">
       <div className="prejoin-intro"><h1>Ready to join?</h1><p>Check your camera and microphone before joining.</p></div>
       <div className="prejoin-columns">
         <section className="preview-column" aria-label="Camera and microphone preview">

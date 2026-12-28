@@ -1,6 +1,7 @@
 export type MeetingDetails = { id: string; title: string; hostName: string | null; scheduledAt: string | null; timezone: string; durationMinutes: number; startedAt: string | null; isHost: boolean; displayName: string | null; guest: boolean; recordingEnabled: boolean; recordingNoticeAt: string | null };
 export type MeetingEntryData = { state: string; meeting?: MeetingDetails; requiresApproval?: boolean; passcodeRequired?: boolean; message?: string; token?: string; serverUrl?: string };
 export const meetingPath = (id: string) => `/meeting/${encodeURIComponent(id)}`;
+export const meetingSharePath = (id: string) => `/meet/${encodeURIComponent(id)}`;
 export const validMeetingId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 export class MeetingRequestError extends Error {
   constructor(message: string, public readonly status: number) { super(message); this.name = 'MeetingRequestError'; }
