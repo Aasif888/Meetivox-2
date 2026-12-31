@@ -1,0 +1,30 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+require('ts-node').register({ transpileOnly: true, project: path.join(__dirname, '../tsconfig.json') });
+const { recordingRequest, RecordingRequestError } = require('../../frontend/src/lib/recordings-api');
+const originalFetch = global.fetch;
+const json = (data, status = 200) => Response.json(data, { status });
+const timeout = new DOMException('signal timed out', 'TimeoutError');
+async function main() {
+  global.fetch = async () => { throw timeout; };
+  await assert.rejects(recordingRequest('', undefined, 'GET', AbortSignal.abort(timeout)), error => error instanceof RecordingRequestError && error.retryable && !error.message.includes('signal timed out'));
+  global.fetch = async () => ({ headers: new Headers({ 'content-type': 'application/json' }), status: 200, ok: true, json: async () => { throw timeout; } });
+  await assert.rejects(recordingRequest('', undefined, 'GET', AbortSignal.abort(timeout)), error => error.retryable);
+  const abort = new DOMException('Unmounted', 'AbortError');
+  global.fetch = async () => { throw abort; };
+  await assert.rejects(recordingRequest('', undefined, 'GET', AbortSignal.abort(abort)), error => error === abort);
+  console.log('PASS request/body timeouts have a readable retryable error; intentional cancellation is preserved');
+  global.fetch = async () => json({ message: 'Sign in' }, 401);
+  await assert.rejects(recordingRequest(''), error => error instanceof RecordingRequestError && !error.retryable);
+  let writes = 0;
+  global.fetch = async (_, options) => { assert.equal(options.method, 'POST'); writes++; return json({ message: 'Temporarily unavailable' }, 503); };
+  await assert.rejects(recordingRequest('/meetings/test/start', undefined, 'POST'), error => error.retryable);
+  assert.equal(writes, 1);
+  console.log('PASS session failures do not trigger retries; mutations are never automatically repeated');
+  global.fetch = async () => json({ items: [], nextCursor: null });
+  assert.deepEqual(await recordingRequest('?limit=3'), { items: [], nextCursor: null });
+  global.fetch = async () => json({ items: 'invalid', nextCursor: null });
+  await assert.rejects(recordingRequest('?limit=3'));
+  console.log('PASS recording list response validation is preserved');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { global.fetch = originalFetch; });

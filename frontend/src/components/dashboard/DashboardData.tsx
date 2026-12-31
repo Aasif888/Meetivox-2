@@ -17,30 +17,33 @@ export function DashboardDataProvider({ firstName, children }: { firstName: stri
   useEffect(() => {
     if (!isLoaded) return;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort('timeout'), 15000);
-    let active = true;
+    let active = true, pending = false;
     setLoading(true); setError(null); setData(null);
     async function load() {
+      if (pending || !active) return;
+      pending = true;
       try {
         if (!userId) throw new Error('Your session has expired. Please sign in again.');
         // Refresh the short-lived Clerk token instead of depending on a stale
         // browser cookie after sleep or a long development session.
         const token = await getToken({ skipCache: true });
         if (!token) throw new Error('Your session has expired. Please sign in again.');
-        const result = await getDashboard(controller.signal, token);
-        if (active) setData(result);
+        const result = await getDashboard(AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), token);
+        if (active) { setData(result); setError(null); }
       } catch (cause) {
-        if (active) setError(controller.signal.aborted ? 'The connection took too long. Please try again.' : cause instanceof TypeError ? 'We could not reach the meeting service. Please try again shortly.' : cause instanceof Error ? cause.message : 'Please try again shortly.');
+        if (active) setError(cause instanceof Error && cause.name === 'TimeoutError' ? 'The connection took too long. Please try again.' : cause instanceof TypeError ? 'We could not reach the meeting service. Please try again shortly.' : cause instanceof Error ? cause.message : 'Please try again shortly.');
       } finally {
-        window.clearTimeout(timeout);
+        pending = false;
         if (active) setLoading(false);
       }
     }
+    const refresh = () => { if (!document.hidden) void load(); };
     void load();
-    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('meetivox:recap-updated', refresh);
+    return () => { active = false; clearInterval(timer); controller.abort(); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('meetivox:recap-updated', refresh); };
   }, [userId, isLoaded, getToken, attempt]);
-  // Aggregate dashboard metrics load on demand. RecordingList polls only its
-  // visible pending recording jobs and refreshes these metrics after deletion.
   return <Context.Provider value={{ data, loading, error, retry, firstName }}>{children}</Context.Provider>;
 }
 

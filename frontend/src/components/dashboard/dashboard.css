@@ -202,6 +202,7 @@
 .account-settings { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
 .account-settings p { margin-top: 8px; }
 .recording-list { display: grid; gap: 16px; margin-block: 16px; }
+.workspace .recordings-local-link { margin-bottom: 16px; }
 .recording-card { background: var(--ws-surface); border-radius: 20px; padding: 24px; min-width: 0; }
 .recording-card-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .recording-card-heading > div { flex: 1; min-width: 160px; overflow-wrap: anywhere; }

@@ -7,8 +7,11 @@ import { authLocalization } from './clerk-presentation';
 import { meetingSharePath } from '@/lib/meeting-api';
 
 const PublicOrigin = createContext<string | undefined>(undefined);
+export function usePublicOrigin() {
+  return useContext(PublicOrigin);
+}
 export function useMeetingShareUrl() {
-  const origin = useContext(PublicOrigin);
+  const origin = usePublicOrigin();
   return (id: string) => new URL(meetingSharePath(id), origin || window.location.origin).href;
 }
 

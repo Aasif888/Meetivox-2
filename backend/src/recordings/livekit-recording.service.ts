@@ -48,6 +48,22 @@ export class LiveKitRecordingService {
       output: { case: 's3', value: this.storage.egressUpload() },
     }), recordingOptions());
   }
+  startAudio(roomName: string, objectKey: string) {
+    // No layout/template: this uses LiveKit's audio-only pipeline, independently
+    // of the optional video recorder and the host's browser lifetime.
+    return this.client().startRoomCompositeEgress(roomName, new EncodedFileOutput({
+      fileType: EncodedFileType.OGG, filepath: objectKey, disableManifest: true,
+      output: { case: 's3', value: this.storage.egressUpload() },
+    }), { audioOnly: true });
+  }
+  async hostConnected(roomName: string, identity: string) {
+    try { return (await this.roomClient().getParticipant(roomName, identity)).identity === identity; }
+    catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'not_found') return false;
+      throw new ServiceUnavailableException('Could not check the meeting connection.');
+    }
+  }
+  participants(roomName: string) { return this.roomClient().listParticipants(roomName); }
   stop(egressId: string) { return this.client().stopEgress(egressId); }
   list(roomName: string) { return this.client().listEgress({ roomName }); }
 }

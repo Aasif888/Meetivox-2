@@ -16,8 +16,9 @@ async function proxy(request: Request, context: Context) {
   const start = request.method === 'POST' && path.length === 3 && path[0] === 'meetings' && idPattern.test(path[1]) && path[2] === 'start';
   const remove = request.method === 'DELETE' && path.length === 1 && idPattern.test(path[0]);
   const transcript = ['GET', 'POST'].includes(request.method) && path.length === 2 && idPattern.test(path[0]) && path[1] === 'transcript';
+  const speakers = request.method === 'POST' && path.length === 3 && idPattern.test(path[0]) && path[1] === 'transcript' && path[2] === 'speakers';
   const recap = ['GET', 'POST'].includes(request.method) && path.length === 3 && path[0] === 'meetings' && idPattern.test(path[1]) && path[2] === 'recap';
-  if (!list && !link && !start && !remove && !transcript && !recap) return Response.json({ message: 'Not found.' }, { status: 404, headers });
+  if (!list && !link && !start && !remove && !transcript && !speakers && !recap) return Response.json({ message: 'Not found.' }, { status: 404, headers });
   // Cookie-based mutations must originate from this app. Bearer identity is
   // still verified by Clerk and again by the backend.
   if (request.method !== 'GET' && request.headers.get('origin') !== new URL(request.url).origin) {
@@ -26,10 +27,10 @@ async function proxy(request: Request, context: Context) {
     const token = await session.getToken();
     if (!token) return Response.json({ message: 'Your session has expired.' }, { status: 401, headers });
     let body: string | undefined;
-    if (recap && request.method === 'POST') {
+    if ((recap || start || speakers) && request.method === 'POST') {
       const raw = await request.text();
       if (raw.length > 1024) return Response.json({ message: 'Request is too large.' }, { status: 413, headers });
-      try { body = JSON.stringify(JSON.parse(raw)); } catch { return Response.json({ message: 'Invalid recap request.' }, { status: 400, headers }); }
+      try { body = JSON.stringify(JSON.parse(raw)); } catch { return Response.json({ message: 'Invalid request.' }, { status: 400, headers }); }
     }
     if (transcript && request.method === 'POST') {
       const raw = await request.text();
@@ -42,9 +43,9 @@ async function proxy(request: Request, context: Context) {
     const base = backendApiBaseUrl();
     const query = new URL(request.url).searchParams;
     const allowedQuery = new URLSearchParams();
-    for (const key of ['limit', 'cursor', 'scope']) { const value = query.get(key); if (value) allowedQuery.set(key, value); }
+    for (const key of ['limit', 'cursor', 'scope', 'view']) { const value = query.get(key); if (value) allowedQuery.set(key, value); }
     const result = await fetch(`${base}/recordings${path.length ? '/' + path.join('/') : ''}?${allowedQuery}`, {
-      method: request.method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(40000),
+      method: request.method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(request.method === 'GET' ? 20000 : 40000),
     });
     if (!result.headers.get('content-type')?.includes('application/json')) {
       return Response.json({ message: 'The recording service returned an unexpected response. Please retry.' }, { status: 502, headers });

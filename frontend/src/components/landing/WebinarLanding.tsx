@@ -68,7 +68,7 @@ export default function WebinarSection() {
   return <section className={styles.page} id="webinars" aria-labelledby="webinars-heading">
     <div className={styles.homeIntro} data-landing-reveal>
       <div><p className={styles.eyebrow}><Radio size={16} /> Webinars, too.</p><h2 id="webinars-heading">A conversation for a few.<br />An idea for an audience.</h2></div>
-      <div><p>Go from working together to presenting something worth sharing. Explore event pages, audience conversations, and a stage for your ideas. Webinar access and email registration must be enabled to host.</p><Link className={styles.primary} data-marketing-action="primary" href="/sign-in">Explore webinar workspace <ArrowUpRight size={19} /></Link></div>
+      <div><p>Go from working together to presenting something worth sharing. Explore event pages, audience conversations, and a stage for your ideas. Webinar access and email registration must be enabled to host.</p><Link className={styles.primary} data-marketing-action="primary" href="/webinars">Explore webinar workspace <ArrowUpRight size={19} /></Link></div>
     </div>
     <StudioPreview />
     <div className={styles.homeDetails}>

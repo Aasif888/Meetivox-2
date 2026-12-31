@@ -69,6 +69,7 @@ export class MeetingsService {
         input.allowGuests ? 'ANYONE' : 'SIGNED_IN', waitingRoom, input.joinBeforeHost === true, passcodeHash,
         input.recordingEnabled === true, input.recapAudience === 'JOINED' ? 'JOINED' : 'HOST', input.allowDownloads === true]);
     if (!meeting) throw new NotFoundException('Meeting not found.');
+    await this.db.query(`INSERT INTO "MeetingAiRecap" ("meetingId",enabled,automatic,"requestedBy") VALUES($1,true,true,$2) ON CONFLICT DO NOTHING`,[meeting.id,principal.id]);
     return publicMeeting(meeting, { ...principal, name });
   }
   async list(principal: Principal | null, view = 'Upcoming', cursor?: string) {
@@ -158,11 +159,16 @@ export class MeetingsService {
       await this.rooms.ensure(meeting);
       const connected = await this.rooms.participants(meeting.roomName);
       const { rows: reservations } = await client.query<{ userId: string }>(`SELECT "userId" FROM "MeetingParticipant" WHERE "meetingId"=$1 AND "reservedUntil">now()`, [id]);
-      const occupied = new Set([...connected.map(person => person.identity), ...reservations.map(person => person.userId)]);
+      const occupied = new Set([...connected.filter(person => person.kind !== 2 && !person.permission?.recorder).map(person => person.identity), ...reservations.map(person => person.userId)]);
       occupied.delete(principal!.id);
       if (occupied.size >= meeting.maxParticipants) return { state: 'FULL' };
       const grant = await this.rooms.token(meeting, principal!);
-      if (host && !meeting.startedAt) await client.query(`UPDATE "Meeting" SET "startedAt"=COALESCE("startedAt",now()) WHERE id=$1`, [id]);
+      if (host && !meeting.startedAt) {
+        const started = await client.query<{ startedAt: Date }>(`UPDATE "Meeting" SET "startedAt"=COALESCE("startedAt",now()) WHERE id=$1 RETURNING "startedAt"`, [id]);
+        meeting.startedAt = started.rows[0].startedAt;
+      }
+      if (host) await client.query(`INSERT INTO "MeetingAiRecap" ("meetingId",enabled,automatic,"requestedBy") VALUES($1,true,true,$2)
+        ON CONFLICT ("meetingId") DO UPDATE SET enabled=true,automatic=true,"requestedBy"=$2,"updatedAt"=now()`,[id,principal!.id]);
       await client.query(`INSERT INTO "MeetingParticipant" ("meetingId","userId","displayName","reservedUntil") VALUES ($1,$2,$3,now()+interval '70 seconds')
         ON CONFLICT ("meetingId","userId") DO UPDATE SET "displayName"=EXCLUDED."displayName","reservedUntil"=EXCLUDED."reservedUntil"`, [id, principal!.id, principal!.name]);
       return { state: 'JOIN', ...grant, meeting: publicMeeting(meeting, principal!) };
@@ -197,9 +203,10 @@ export class MeetingsService {
   async end(id: string, principal: Principal | null) {
     const meeting = await this.host(id, principal);
     await this.db.query(`UPDATE "Meeting" SET "endedAt"=COALESCE("endedAt",now()) WHERE id=$1`, [id]);
+    await this.recordings.finalizeAudioObservations(id);
     const members = await this.db.query<{ userId: string }>(`SELECT "userId" FROM "MeetingParticipant" WHERE "meetingId"=$1`, [id]);
     const recordings = await this.db.query<{ id: string }>(`SELECT id FROM "Recording" WHERE "meetingId"=$1 AND status IN ('STARTING','RECORDING','PROCESSING')`, [id]);
-    for (const row of recordings) { try { await this.recordings.stop(row.id, principal!.id); } catch { /* Reconciliation retries finalization. */ } }
+    for (const row of recordings) { try { await this.recordings.finish(row.id, principal!.id); } catch { /* Reconciliation retries finalization. */ } }
     await this.rooms.end(meeting.roomName, members.map(member => member.userId));
     await this.db.query(`UPDATE "Meeting" SET "roomClosedAt"=now() WHERE id=$1`, [id]);
     return { state: 'ENDED' };
@@ -213,8 +220,26 @@ export class MeetingsService {
   }
   async recording(id: string, principal: Principal | null) {
     await this.host(id, principal);
-    const [row] = await this.db.query<{ id: string; status: string; errorCode: string|null; egressId:string|null }>(`SELECT id,status,"errorCode","egressId" FROM "Recording" WHERE "meetingId"=$1`, [id]);
+    const [row] = await this.db.query<{ id: string; status: string; errorCode: string|null; egressId:string|null }>(`SELECT id,status,"errorCode","egressId" FROM "Recording" WHERE "meetingId"=$1 AND "captureKind"='VIDEO' ORDER BY "createdAt" DESC LIMIT 1`, [id]);
     return { recording: row ? {id:row.id,status:row.status,error:recordingError(row.errorCode),canStop:!!row.egressId && ['STARTING','RECORDING'].includes(row.status),canRetry:row.status==='FAILED'&&row.errorCode==='CAPTURE_REJECTED'&&!row.egressId} : null };
+  }
+  async connected(id: string, principal: Principal | null) {
+    const meeting = await this.host(id,principal);
+    if (closedState(meeting)) throw new BadRequestException('This meeting is no longer active.');
+    // ensureAudio verifies the host's LiveKit presence before creating a capture.
+    const audio = await this.recordings.ensureAudio(id,principal!.id);
+    return { status: audio.status, error: audio.error };
+  }
+  async microphoneActivity(id: string, principal: Principal | null) {
+    if (!principal) throw new ForbiddenException('Join the meeting before reporting microphone activity.');
+    const meeting = await this.db.findMeetingById(id);
+    if (!meeting || closedState(meeting)) throw new BadRequestException('This meeting is no longer active.');
+    const [member] = await this.db.query<{ removedAt: Date | null }>(`SELECT "removedAt" FROM "MeetingParticipant" WHERE "meetingId"=$1 AND "userId"=$2`, [id,principal.id]);
+    if (!member || member.removedAt || !await this.rooms.participant(meeting.roomName, principal.id)) throw new ForbiddenException('A connected participant is required.');
+    // Positive observations only. They can prevent a silence result, never prove one.
+    await this.recordings.microphoneObserved(meeting.roomName, [principal.id]);
+    await this.recordings.ensureAudio(id, meeting.ownerId);
+    return { received: true };
   }
   async participantEvent(roomName: string, identity: string, sid: string, joined: boolean) {
     const meeting = await this.db.findMeetingByRoomName(roomName);
@@ -225,5 +250,8 @@ export class MeetingsService {
     }
     if (joined) await this.db.query(`UPDATE "MeetingParticipant" SET "joinedAt"=COALESCE("joinedAt",now()),"leftAt"=NULL,"participantSid"=$3,"reservedUntil"=NULL WHERE "meetingId"=$1 AND "userId"=$2`, [meeting.id, identity, sid]);
     else await this.db.query(`UPDATE "MeetingParticipant" SET "leftAt"=now(),"reservedUntil"=NULL WHERE "meetingId"=$1 AND "userId"=$2 AND "participantSid"=$3`, [meeting.id, identity, sid]);
+    if (joined && identity === meeting.ownerId) {
+      try { await this.recordings.ensureAudio(meeting.id,meeting.ownerId); } catch { /* Connected heartbeat and worker retry safely. */ }
+    }
   }
 }

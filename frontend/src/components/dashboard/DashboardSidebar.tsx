@@ -24,7 +24,7 @@ export function DashboardSidebar({ collapsed = false, onToggle, onNavigate }: {
       <span className="sidebar-toggle-icon" aria-hidden="true"><PanelLeft /></span>
     </button>}</div>
     <nav aria-label="Workspace navigation" className="ws-navigation">
-      {[{ label: 'Workspace', items: dashboardNavigation.slice(0, 4) }, { label: 'Events', items: dashboardNavigation.slice(4, 5) }, { label: 'Account', items: dashboardNavigation.slice(5) }].map(group => <div className="nav-group" key={group.label}>
+      {['Workspace', 'Events', 'Account'].map(label => ({ label, items: dashboardNavigation.filter(item => item.group === label) })).map(group => <div className="nav-group" key={group.label}>
       {!collapsed && <p className="nav-group-label">{group.label}</p>}
       {group.items.map(({ href, label, icon: Icon }) => <Link key={href} href={href}
         aria-current={pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined}

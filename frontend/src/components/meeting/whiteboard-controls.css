@@ -1,0 +1,81 @@
+/* The public zenModeEnabled prop owns the engine's toolbar visibility. The
+   0.18 mobile shell has no headless UI prop; suppress only its duplicate chrome.
+   Canvas, text editor, library, context menus and gesture handlers stay native. */
+.board-canvas .excalidraw :is(.App-toolbar-container,.mobile-misc-tools-container,.selected-shape-actions,.App-bottom-bar,.layer-ui__wrapper__footer-left,.layer-ui__wrapper__footer-right,.disable-zen-mode,.main-menu-trigger,.sidebar-trigger,.default-sidebar-trigger,.HintViewer) { display:none; }
+.board-canvas .excalidraw { color-scheme:light; --color-primary:#8278dc; --color-primary-light:#e2ddf9; }
+.teaching-board button,.board-tools-popover button { touch-action:manipulation; }
+.board-tools-panel { max-height:calc(100cqh - 180px); overflow:auto; scrollbar-width:thin; }
+.board-tool-accordion .board-panel-action { display:flex; gap:8px; width:100%; min-height:38px; padding:8px; border:0; font:inherit; font-size:13px; text-align:left; justify-content:flex-start; }
+.board-tool-accordion .board-panel-action[aria-expanded=true] { background:#35395c; color:#e2e2ff; border:0; }
+.board-tool-accordion button>svg { flex:none; }
+.board-tool-section { padding-top:6px; }
+.board-tool-section[hidden] { display:none; }
+.board-tool-accordion .board-drawing-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.board-tool-accordion .board-drawing-grid>button { width:100%; min-width:0; min-height:34px; padding:6px; justify-content:center; border:0; border-radius:6px; background:#232c38; color:#bec9da; }
+.board-tool-accordion .board-teaching-list { display:grid; gap:4px; }
+.board-tool-accordion .board-teaching-list>button { width:100%; min-height:34px; padding:6px 8px; display:flex; justify-content:flex-start; gap:8px; border:0; background:#232c38; color:#dfe5ef; font-size:13px; border-radius:6px; }
+.board-tool-accordion :is(.board-drawing-grid,.board-teaching-list)>button:hover { background:#303c50; }
+.board-tool-accordion :is(.board-drawing-grid,.board-teaching-list)>button[aria-pressed=true] { background:#35395c; color:#d6d0ff; border:0; }
+.board-tool-selected { margin:7px 3px 8px; font-size:11px; line-height:1.4; color:#acb8c9; }
+.board-tools-popover { width:250px; }
+.board-tools-popover .board-tool-accordion { padding:6px; }
+.board-tools-popover .board-action-chevron { display:block; }
+.board-tools-popover .board-drawing-grid>button,.board-tools-popover .board-teaching-list>button { min-height:44px; }
+.teaching-board .board-style-launcher { position:absolute; z-index:6; min-width:38px; min-height:38px; padding:8px; border:0; border-radius:11px; background:#efecfc; color:#635699; }
+.teaching-board .board-style-launcher:hover { background:#e2ddf9; }
+.board-style-panel { position:absolute; z-index:8; width:250px; max-width:calc(100% - 24px); display:flex; flex-direction:column; overflow:hidden; padding:12px; border:1px solid #e5e5ed; border-radius:14px; background:#fcfcfe; color:#30303d; box-shadow:0 3px 0 #17191e08,0 3px 12px #17191e0a; font:12px/1.4 var(--font-workspace,var(--font-geist-sans,Arial)),sans-serif; }
+.board-style-panel>header { display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none; }
+.board-style-panel>header>div { display:flex; align-items:center; gap:8px; }
+.board-style-panel h2 { font-size:14px; font-weight:600; line-height:1.4; margin:0; }
+.teaching-board .board-style-panel>header>button { min-width:26px; min-height:26px; width:26px; height:26px; padding:4px; color:#85828f; border:0; background:transparent; border-radius:6px; }
+.board-style-context { margin:1px 0 8px; padding-bottom:8px; color:#64616d; font-size:11px; border-bottom:1px solid #ecebf2; }
+.board-style-body { overflow:auto; min-height:0; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#cbc7df transparent; padding:1px 2px; }
+.board-style-field { display:block; min-width:0; border:0; padding:0; margin:0 0 10px; color:#373342; }
+.board-style-field>legend { width:100%; margin-bottom:4px; padding:0; font-size:11px; }
+.board-style-mixed { float:right; font-size:10px; color:#71697d; }
+.board-style-choices { display:flex; gap:6px; }
+.teaching-board .board-style-choices>button { min-width:42px; min-height:28px; padding:4px 6px; border:1px solid transparent; border-radius:6px; background:#f0f0f4; color:#393544; font-size:10px; }
+.teaching-board .board-style-choices>button[aria-pressed=true] { background:#e1daf9; border-color:transparent; color:#42375f; }
+.teaching-board .board-style-choices>button:hover,.teaching-board .board-style-panel>header>button:hover { background:#e9e5f5; }
+.teaching-board .board-style-choices>button:disabled { opacity:.35; cursor:not-allowed; }
+.board-layer-controls>button { flex:1; }
+.board-color-swatches { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
+.teaching-board .board-color-swatches>button { width:100%; min-width:0; min-height:26px; height:26px; border-radius:5px; padding:0; border:1px solid #17191e05; background:var(--swatch); }
+.teaching-board .board-color-swatches>button[aria-pressed=true] { outline:1.5px solid #9988dd; outline-offset:2px; }
+.teaching-board .board-color-swatches>.is-transparent { background:repeating-conic-gradient(#d9d5e7 0% 25%,white 0% 50%) 50% / 8px 8px; }
+.teaching-board .board-color-swatches>.board-custom-color { background:#fff; border:1px solid #e6e3eb; color:#817b8a; }
+.board-color-custom { margin-top:8px; display:flex; gap:8px; }
+.board-style-field input:not([type=range]),.board-style-field select { display:block; width:100%; min-width:0; min-height:30px; margin-top:4px; padding:5px 7px; font:inherit; border:1px solid #dedbe8; border-radius:5px; background:white; color:#30303d; }
+.board-color-custom input[type=color] { width:36px; flex:none; padding:3px; }
+.board-opacity>span { display:flex; justify-content:space-between; font-size:11px; }
+.board-opacity output { color:#767080; font-size:10px; }
+.board-opacity input { appearance:none; width:100%; height:5px; margin:10px 0 8px; border:0; border-radius:4px; background:#e3dfef; accent-color:#9b89e4; cursor:pointer; }
+.board-opacity input::-webkit-slider-thumb { appearance:none; width:13px; height:13px; border:2px solid #fcfcfe; border-radius:50%; background:#9b89e4; box-shadow:0 0 0 1px #9b89e4; }
+.board-opacity input::-moz-range-thumb { width:10px; height:10px; border:2px solid #fcfcfe; border-radius:50%; background:#9b89e4; box-shadow:0 0 0 1px #9b89e4; }
+.board-opacity input::-moz-range-progress { height:5px; border-radius:4px; background:#9b89e4; }
+.board-opacity .board-range-labels { font-size:9px; color:#827d8c; }
+.board-style-panel>footer { flex:none; border-top:1px solid #ecebf2; padding-top:10px; margin-top:3px; color:#85808c; font-size:10px; }
+.board-style-empty { margin:0 0 8px; color:#777080; font-size:12px; line-height:1.6; }
+.teaching-board .board-style-panel .board-equation-edit { width:100%; min-height:32px; padding:6px; background:#eeebf8; color:#554879; font-size:12px; }
+.teaching-board .board-finish-drawing { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:7; color:#fff; background:#514c86; }
+.board-style-sheet { inset:auto 8px 8px; width:min(360px,calc(100% - 16px)); margin-inline:auto; max-height:calc(100% - 16px); padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+@container board-controls (max-width:180px) {
+  .board-tools-panel>.board-tool-accordion { display:none; }
+  .board-side .board-compact-tools { display:flex; width:44px; justify-content:center; }
+  .board-tools-panel { overflow:visible; max-height:none; }
+}
+@container board-workspace (max-width:640px) and (max-aspect-ratio:4/3) {
+  .board-tools-panel>.board-tool-accordion { display:none; }
+  .board-tools-panel { overflow:visible; max-height:none; }
+  .board-style-sheet { max-height:min(440px,calc(100% - 16px)); }
+}
+@container board-workspace (max-height:340px) {
+  .board-tools-panel>.board-tool-accordion { display:none; }
+  .board-tools-panel { overflow:visible; max-height:none; }
+}
+@media (pointer:coarse) {
+  .teaching-board .board-style-launcher { min-width:44px; min-height:44px; }
+  .board-style-panel .board-style-choices>button { min-height:40px; }
+  .board-style-panel .board-color-swatches>button { min-height:40px; height:40px; }
+  .teaching-board .board-style-panel>header>button { min-width:40px; min-height:40px; width:40px; height:40px; }
+}

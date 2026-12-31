@@ -3,6 +3,7 @@ import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto
 import type { PoolClient } from 'pg';
 import { RecordingDatabase } from '../recordings/recording-database.service';
 import { accessConfigured, accessToken, enabled, Webinar, Registration } from './webinar-core';
+import { webinarAccessLink, webinarPublicOrigin } from './webinar-links';
 export function escapeHtml(s: string) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
 export function senderMatchesDomain(sender: string | undefined, domain: unknown) {
     if (typeof domain !== 'string' || !sender || /[\r\n]/.test(sender)) return false;
@@ -87,8 +88,8 @@ export class WebinarEmailService {
               }>(`SELECT count(*)::int AS failures FROM "WebinarEmailOutbox" WHERE "createdAt">now()-interval '10 minutes' AND attempts>=3`);
               let validOrigin = false;
               try {
-                const origin = new URL(process.env.WEBINAR_PUBLIC_ORIGIN!);
-                validOrigin = (origin.protocol === 'https:' || origin.protocol === 'http:' && origin.hostname === 'localhost') && !origin.username && !origin.password && origin.pathname === '/' && !origin.search && !origin.hash;
+                webinarPublicOrigin();
+                validOrigin = true;
               } catch { /* Report the specific configuration issue below. */ }
               this.healthReason = domain.status !== 'verified' ? 'Verify the sending domain DNS records in Resend.'
                 : domain.capabilities?.sending === 'disabled' ? 'Sending is disabled for this Resend domain.'
@@ -139,10 +140,7 @@ export class WebinarEmailService {
                 continue;
             }
             try {
-                const origin = new URL(process.env.WEBINAR_PUBLIC_ORIGIN!);
-                if (origin.protocol !== 'https:' && origin.hostname !== 'localhost')
-                    throw Error('origin');
-                const link = `${origin.origin}/webinar/${w.slug}/join#tk=${accessToken(w, r)}`;
+                const link = webinarAccessLink(w.slug, accessToken(w, r));
                 const title = escapeHtml(w.title), when = escapeHtml(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short', timeZone: w.timezone }).format(w.scheduledAt) + ' (' + w.timezone + ')');
                 const subject = row.kind === 'CANCELLED' ? 'Webinar cancelled' : row.kind === 'RESCHEDULED' ? 'Webinar rescheduled' : row.kind === 'REMINDER' ? 'Your webinar starts soon' : 'Your webinar access';
                 const html = `<h1>${title}</h1><p>${row.kind === 'CANCELLED' ? 'This webinar has been cancelled.' : `Hello ${escapeHtml(r.displayName || 'there')}. Your webinar is scheduled for ${when}.`}</p>${row.kind === 'CANCELLED' ? '' : `<p><a href="${escapeHtml(link)}">Open your webinar</a></p><p>Keep this link private. Forwarding it shares your access; a second connection replaces the first.</p>`}<p>Registration details are anonymized after 90 days and deleted 120 days later.</p>`;

@@ -1,7 +1,6 @@
 node_modules/
-.next/
-.next_build/
-.next-auth-check/
+.next*/
+next-env.d.ts
 dist/
 coverage/
 *.tsbuildinfo
@@ -21,16 +20,25 @@ Thumbs.db
 backend/src/generated/
 .clerk/
 .local-tools/
-
-.next-webinar-check/
-.next-recording-check/
-
-# Local build caches
-.next-*/
+.agents/
+.codex/
+/tmp/
+/temp/
+/artifacts/
+/backups/
+.playwright-mcp/
 
 # Local recordings and private authentication material
 *.webm
 *.mp4
+*.wav
+*.mp3
+*.ogg
+*.m4a
+*.flac
+# Synthetic speech fixtures are required by the local VAD regression tests.
+!backend/test/fixtures/short.wav
+!backend/test/fixtures/conversation.wav
 *.pem
 *.key
 *.p12

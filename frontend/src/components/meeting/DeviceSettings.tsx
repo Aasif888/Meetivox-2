@@ -2,11 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../dashboard/Dialog';
 import { usePreviewMedia } from './usePreviewMedia';
+import { deviceChoices } from './media-devices';
 
 export function DeviceSettings({ media, onClose }: { media: ReturnType<typeof usePreviewMedia>; onClose: () => void }) {
   const [testMessage, setTestMessage] = useState('');
   const cleanup = useRef<() => void>(() => {});
   useEffect(() => () => cleanup.current(), []);
+  useEffect(() => { void media.refreshDevices(); }, [media.refreshDevices]);
   async function testSpeaker() {
     cleanup.current();
     const context = new AudioContext(); const oscillator = context.createOscillator(); const gain = context.createGain();
@@ -24,7 +26,7 @@ export function DeviceSettings({ media, onClose }: { media: ReturnType<typeof us
     {(['videoinput', 'audioinput', 'audiooutput'] as const).map((kind, index) => {
       const key = (['cameraId', 'microphoneId', 'speakerId'] as const)[index];
       const label = ['Camera', 'Microphone', 'Speaker'][index];
-      return <label key={kind}>{label}<select disabled={kind === 'audiooutput' && !media.sinkSupported} value={media.preferences[key]} onChange={event => { const next = { ...media.preferences, [key]: event.target.value }; media.updatePreferences({ [key]: event.target.value }); const trackKind = kind === 'videoinput' ? 'video' : 'audio'; if (kind !== 'audiooutput' && media.tracks[trackKind]) void media.start(trackKind, next); }}><option value="">System default</option>{media.devices.filter(device => device.kind === kind && device.deviceId).map((device, i) => <option key={device.deviceId} value={device.deviceId}>{device.label || `${label} ${i + 1}`}</option>)}</select></label>;
+      return <label key={kind}>{label}<select disabled={kind === 'audiooutput' && !media.sinkSupported} value={media.preferences[key] === 'default' ? '' : media.preferences[key]} onChange={event => { const next = { ...media.preferences, [key]: event.target.value }; media.updatePreferences({ [key]: event.target.value }); const trackKind = kind === 'videoinput' ? 'video' : 'audio'; if (kind !== 'audiooutput' && media.tracks[trackKind]) void media.start(trackKind, next); }}>{deviceChoices(media.devices, kind, media.preferences[key]).map(device => <option key={device.id} value={device.id} disabled={device.unavailable}>{device.label}</option>)}</select></label>;
     })}
     {!media.sinkSupported && <p className="ws-help">This browser uses your system speaker. Change it in your device’s sound settings.</p>}
     <button className="ws-button secondary" type="button" onClick={testSpeaker}>Test speaker</button><p role="status" className="ws-help">{testMessage}</p>

@@ -2,7 +2,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { isAuthPath, safeAuthReturn } from './lib/auth-routing';
 
-const isProtected = createRouteMatcher(['/dashboard(.*)', '/meetings(.*)', '/summary(.*)', '/recaps(.*)', '/analytics(.*)', '/webinars(.*)', '/settings(.*)']);
+const isProtected = createRouteMatcher(['/dashboard(.*)', '/meetings(.*)', '/summary(.*)', '/recaps(.*)', '/recordings(.*)', '/analytics(.*)', '/webinars(.*)', '/settings(.*)']);
 
 export default clerkMiddleware(async (auth, request) => {
   if (isAuthPath(request.nextUrl.pathname)) {

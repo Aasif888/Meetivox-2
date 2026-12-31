@@ -23,11 +23,20 @@ export class MeetingRoomService {
     }
   }
   async participants(roomName: string) { return this.client().listParticipants(roomName); }
+  async participant(roomName: string, identity: string) {
+    try { return await this.client().getParticipant(roomName, identity); }
+    catch (error) {
+      if ((error as { code?: string }).code === 'not_found') return null;
+      throw new ServiceUnavailableException('Could not verify your call connection. Please retry.');
+    }
+  }
   async mute(roomName: string, identity: string, trackSid: string) { return this.client().mutePublishedTrack(roomName, identity, trackSid, true); }
   async token(meeting: Meeting, principal: Principal) {
     const config = this.configuration();
     const token = new AccessToken(config.key, config.secret, { identity: principal.id, name: principal.name!, ttl: '60s' });
-    token.addGrant({ roomJoin: true, room: meeting.roomName, canPublish: true, canSubscribe: true, canPublishData: false,
+    // Host local capture must deliver its recording notice before it starts.
+    // Board/chat permissions still use the authenticated API, not data packets.
+    token.addGrant({ roomJoin: true, room: meeting.roomName, canPublish: true, canSubscribe: true, canPublishData: principal.id === meeting.ownerId,
       canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO] });
     return { token: await token.toJwt(), serverUrl: config.websocket };
   }

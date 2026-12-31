@@ -14,4 +14,8 @@ export class TranscriptionController {
   @HttpCode(202)
   @Header('Cache-Control', 'private, no-store')
   request(@Param('id') id: string, @Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.transcription.request(id, req.identity!.userId, body); }
+  @Post('speakers')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  nameSpeaker(@Param('id') id: string, @Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.transcription.nameSpeaker(id, req.identity!.userId, body); }
 }

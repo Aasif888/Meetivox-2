@@ -6,10 +6,14 @@ import { RecordingsService } from '../recordings/recordings.service';
 import { RecordingRow } from '../recordings/recording-types';
 import { B2StorageService } from '../recordings/b2-storage.service';
 import { TranscriptionFailure, TranscriptionProvider, TranscriptSegment, transcriptLanguages, transcriptionMessage } from './transcription-provider';
+import { LocalSpeechDetector } from './local-speech-detector';
+import { meaningfulTranscript } from './meaningful-transcript';
+import { transcriptSpeakers, type SpeakerAssignments, type TranscriptParticipant } from './transcript-speakers';
 
-type Job = { recordingId: string; status: string; language: string; model: string; requestedBy: string; attempts: number; runId: string | null; text: string | null; segments: TranscriptSegment[] | null; errorCode: string | null; updatedAt: Date; completedAt: Date | null };
+type Job = { recordingId: string; status: string; language: string; model: string; requestedBy: string; attempts: number; runId: string | null; text: string | null; segments: TranscriptSegment[] | null; errorCode: string | null; updatedAt: Date; completedAt: Date | null; speechDetected: boolean | null; speakerAssignments: SpeakerAssignments };
 const usable = (row: RecordingRow) => row.status === 'READY' && !(row.expiresAt && row.expiresAt.getTime() <= Date.now());
-const retryableErrors = ['PROVIDER_RATE_LIMIT', 'PROVIDER_UNAVAILABLE', 'STORAGE_UNAVAILABLE'];
+// Retry only a definite provider rejection or a failure before submitting audio.
+const retryableErrors = ['PROVIDER_RATE_LIMIT', 'STORAGE_UNAVAILABLE'];
 
 @Injectable()
 export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
@@ -17,7 +21,7 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   private stopped = false;
   private abort = new AbortController();
-  constructor(private readonly db: RecordingDatabase, private readonly recordings: RecordingsService, private readonly storage: B2StorageService, private readonly provider: TranscriptionProvider) {}
+  constructor(private readonly db: RecordingDatabase, private readonly recordings: RecordingsService, private readonly storage: B2StorageService, private readonly provider: TranscriptionProvider, private readonly vad: LocalSpeechDetector) {}
   private async requireSchema() {
     const [row] = await this.db.query<{ present: boolean }>(`SELECT to_regclass('public."RecordingTranscript"') IS NOT NULL AS present`);
     if (!row?.present) throw new ServiceUnavailableException('Transcription storage is not set up. Apply the recording transcription migration.');
@@ -39,7 +43,44 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
     if (!usable(recording)) throw new ConflictException('Transcripts are available only for ready, unexpired recordings.');
     await this.requireSchema();
     const [job] = await this.db.query<Job>(`SELECT * FROM "RecordingTranscript" WHERE "recordingId"=$1`, [id]);
-    return this.dto(job, recording, userId);
+    const participants = type === 'MEETING' && job?.status === 'READY'
+      ? await this.db.query<TranscriptParticipant>(`SELECT "userId","displayName" FROM "MeetingParticipant" WHERE "meetingId"=$1 AND "joinedAt" IS NOT NULL ORDER BY "joinedAt","userId"`, [recording.meetingId]) : [];
+    const speakers = transcriptSpeakers(job?.status === 'READY' ? job.segments || [] : [], participants, job?.speakerAssignments || {}, !!recording.endedAt, recording.ownerId);
+    const owner = recording.ownerId === userId;
+    const choices = participants.filter(person => person.displayName?.trim()).map(person => ({ id: person.userId, name: person.displayName!.trim(), guest: person.userId.startsWith('guest:') }));
+    return { ...this.dto(job, recording, userId), speakerNames: speakers.names, speakerRoles: speakers.roles,
+      canEditSpeakers: owner && type === 'MEETING' && job?.status === 'READY' && choices.length > 0,
+      participants: owner ? choices : [], speakerAssignments: owner ? speakers.assignments : {},
+    };
+  }
+  async nameSpeaker(id: string, userId: string, body: unknown) {
+    const recording = await this.recordings.accessible(id, userId);
+    if (recording.ownerId !== userId) throw new ForbiddenException('Only the meeting host can identify transcript speakers.');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Choose a participant for this speaker.');
+    const input = body as Record<string, unknown>;
+    if (!('speaker' in input) || !('participantId' in input) || Object.keys(input).some(key => !['speaker','participantId'].includes(key)) ||
+      input.speaker !== null && (!Number.isInteger(input.speaker) || Number(input.speaker) < 0 || Number(input.speaker) > 1000) ||
+      input.participantId !== null && (typeof input.participantId !== 'string' || !input.participantId || input.participantId.length > 200))
+      throw new BadRequestException('Choose a valid speaker and meeting participant.');
+    await this.db.transaction(async client => {
+      // Serialize edits with transcript retries/deletion. No account/provider
+      // lookup is needed: signed-in names were saved by the trusted join flow.
+      const { rows: parents } = await client.query<RecordingRow>(`SELECT * FROM "Recording" WHERE id=$1 FOR UPDATE`, [id]);
+      if (!parents[0] || !usable(parents[0])) throw new ConflictException('This recording is no longer available.');
+      const { rows: jobs } = await client.query<Job>(`SELECT * FROM "RecordingTranscript" WHERE "recordingId"=$1 FOR UPDATE`, [id]);
+      const job = jobs[0];
+      if (job?.status !== 'READY') throw new ConflictException('Wait for the transcript to finish before identifying speakers.');
+      if (!job.segments?.some(segment => segment.speaker === input.speaker)) throw new BadRequestException('This speaker is not in the transcript.');
+      let match: { participantId: string; name: string } | null = null;
+      if (input.participantId !== null) {
+        const { rows } = await client.query<TranscriptParticipant>(`SELECT "userId","displayName" FROM "MeetingParticipant" WHERE "meetingId"=$1 AND "userId"=$2 AND "joinedAt" IS NOT NULL`, [recording.meetingId, input.participantId]);
+        const person = rows[0];
+        if (!person?.displayName?.trim()) throw new BadRequestException('Choose someone who joined this meeting and has a saved name.');
+        match = { participantId: person.userId, name: person.displayName.trim() };
+      }
+      await client.query(`UPDATE "RecordingTranscript" SET "speakerAssignments"=jsonb_set("speakerAssignments",ARRAY[$2]::text[],$3::jsonb,true) WHERE "recordingId"=$1`, [id, String(input.speaker), JSON.stringify(match)]);
+    });
+    return this.get(id, userId);
   }
   async request(id: string, userId: string, body: unknown, type: 'MEETING' | 'WEBINAR' = 'MEETING') {
     const recording = await this.recordings.accessible(id, userId, type);
@@ -71,8 +112,7 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
       await this.requireSchema();
       await this.db.query(`DELETE FROM "RecordingTranscript" t USING "Recording" r WHERE r.id=t."recordingId" AND (r.status IN ('DELETING','DELETED') OR r."expiresAt"<=now())`);
       // An uncertain provider request is never automatically resubmitted after a crash.
-      await this.db.query(`UPDATE "RecordingTranscript" SET status='FAILED',"errorCode"='INTERRUPTED',"runId"=NULL,"updatedAt"=now() WHERE status='PROCESSING' AND "startedAt"<now()-interval '15 minutes'`);
-      if (!this.provider.configured) return;
+      await this.db.query(`UPDATE "RecordingTranscript" SET status='FAILED',"errorCode"='INTERRUPTED',"runId"=NULL,"updatedAt"=now() WHERE status='PROCESSING' AND "startedAt"<now()-interval '25 minutes'`);
       const runId = randomUUID();
       const [job] = await this.db.query<Job>(`UPDATE "RecordingTranscript" SET status='PROCESSING',"runId"=$1,"startedAt"=now(),"updatedAt"=now(),attempts=attempts+1
         WHERE "recordingId"=(SELECT t."recordingId" FROM "RecordingTranscript" t JOIN "Recording" r ON r.id=t."recordingId"
@@ -88,10 +128,33 @@ export class TranscriptionService implements OnModuleInit, OnModuleDestroy {
         let url: string;
         try { url = (await this.storage.transcriptionUrl(recording.objectKey, recording.versionId)).url; }
         catch { throw new TranscriptionFailure('STORAGE_UNAVAILABLE'); }
+        if (job.speechDetected == null) {
+          const speechDetected = await this.vad.detect(url, Number(recording.sizeBytes), recording.durationSeconds!, this.abort.signal);
+          const changed = await this.db.query(`UPDATE "RecordingTranscript" t SET "speechDetected"=$3,"vadCheckedAt"=now(),"updatedAt"=now()
+            FROM "Recording" r WHERE t."recordingId"=$1 AND t."runId"=$2 AND t.status='PROCESSING' AND r.id=t."recordingId" AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now()) RETURNING t."recordingId"`, [job.recordingId, runId, speechDetected]);
+          if (!changed.length) return;
+          job.speechDetected = speechDetected;
+        }
+        if (!job.speechDetected) {
+          // A partial recording cannot prove that no one spoke in the meeting.
+          if (recording.partialCapture) throw new TranscriptionFailure('INCOMPLETE_CAPTURE');
+          await this.db.query(`UPDATE "RecordingTranscript" SET status='NO_SPEECH',"runId"=NULL,"errorCode"=NULL,"completedAt"=now(),"updatedAt"=now() WHERE "recordingId"=$1 AND "runId"=$2 AND status='PROCESSING'`, [job.recordingId, runId]);
+          return;
+        }
+        if (!this.provider.configured) throw new TranscriptionFailure('NOT_CONFIGURED');
+        // Recheck ownership of the job and retention after potentially slow local IO.
+        const live = await this.db.query(`SELECT t."recordingId" FROM "RecordingTranscript" t JOIN "Recording" r ON r.id=t."recordingId"
+          WHERE t."recordingId"=$1 AND t."runId"=$2 AND t.status='PROCESSING' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`, [job.recordingId, runId]);
+        if (!live.length) return;
+        // Refresh the short-lived URL after local detection; send the full original.
+        try { url = (await this.storage.transcriptionUrl(recording.objectKey, recording.versionId)).url; }
+        catch { throw new TranscriptionFailure('STORAGE_UNAVAILABLE'); }
         const result = await this.provider.transcribe(url, job.language, this.abort.signal);
+        const meaningful = meaningfulTranscript(result.text) && result.segments.some(segment => meaningfulTranscript(segment.text));
+        if (!meaningful && recording.partialCapture) throw new TranscriptionFailure('INCOMPLETE_CAPTURE');
         // Late results cannot resurrect deleted data or overwrite a newer attempt.
-        await this.db.query(`UPDATE "RecordingTranscript" t SET status='READY',text=$3,segments=$4::jsonb,"errorCode"=NULL,"completedAt"=now(),"updatedAt"=now(),"runId"=NULL
-          FROM "Recording" r WHERE t."recordingId"=$1 AND t."runId"=$2 AND t.status='PROCESSING' AND r.id=t."recordingId" AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`, [job.recordingId, runId, result.text, JSON.stringify(result.segments)]);
+        await this.db.query(`UPDATE "RecordingTranscript" t SET status=$5,text=$3,segments=$4::jsonb,"errorCode"=NULL,"completedAt"=now(),"updatedAt"=now(),"runId"=NULL
+          FROM "Recording" r WHERE t."recordingId"=$1 AND t."runId"=$2 AND t.status='PROCESSING' AND r.id=t."recordingId" AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`, [job.recordingId, runId, meaningful ? result.text : null, JSON.stringify(meaningful ? result.segments : []), meaningful ? 'READY' : 'NO_SPEECH']);
       } catch (error) {
         const code = error instanceof TranscriptionFailure ? error.code : 'INTERRUPTED';
         const retry = retryableErrors.includes(code) && job.attempts < 3;

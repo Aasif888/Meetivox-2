@@ -20,6 +20,7 @@
     "@nestjs/common": "11.2.15",
     "@nestjs/core": "11.2.15",
     "@nestjs/platform-express": "11.2.15",
+    "@ricky0123/vad-node": "0.0.3",
     "dotenv": "16.6.1",
     "livekit-server-sdk": "^2.19.2",
     "pg": "^8.22.0",

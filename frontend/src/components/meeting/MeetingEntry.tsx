@@ -47,7 +47,11 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
       if (result.state !== 'JOIN' || !result.token || !result.serverUrl || !result.meeting) { await refresh(); if (result.state !== 'JOIN') setData(previous => ({ ...previous, ...result })); return; }
       const { Room: LiveKitRoom, Track } = await import('livekit-client');
       if (!mounted.current) return;
-      const next = new LiveKitRoom({ adaptiveStream: true, dynacast: true }); activeRoom.current = next;
+      const next = new LiveKitRoom({ adaptiveStream: true, dynacast: true,
+        audioCaptureDefaults: { deviceId: media.preferences.microphoneId || undefined, echoCancellation: media.preferences.echoCancellation, noiseSuppression: media.preferences.noiseSuppression },
+        videoCaptureDefaults: { deviceId: media.preferences.cameraId || undefined, facingMode: media.preferences.facing, resolution: { width: media.preferences.quality === '720' ? 1280 : 640, height: Number(media.preferences.quality) } },
+        audioOutput: { deviceId: media.preferences.speakerId || 'default' },
+      }); activeRoom.current = next;
       const tracks = media.takeTracks();
       try {
         await next.connect(result.serverUrl, result.token);
@@ -79,15 +83,16 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
       <div className="prejoin-columns">
         <section className="preview-column" aria-label="Camera and microphone preview">
           <div className="camera-preview">
-            <video ref={preview} autoPlay playsInline muted className={media.preferences.mirror ? 'mirrored' : ''} hidden={!media.tracks.video} />
+            {/* Mount only after camera access; empty SSR videos attract extension controls before hydration. */}
+            {media.tracks.video && <video ref={preview} autoPlay playsInline muted className={media.preferences.mirror ? 'mirrored' : ''} />}
             {!media.tracks.video && <div className="camera-off"><span aria-hidden="true">{initials}</span><p>{media.busy.video ? 'Opening camera…' : 'Camera is off'}</p></div>}
             <span className="preview-label">Only you can see this preview</span>
           </div>
           <div className="preview-controls">
             <button className="device-toggle" data-state={media.errors.audio ? 'error' : media.tracks.audio ? 'on' : 'off'}
-              disabled={media.busy.audio || !media.preferences.computerAudio || busy} aria-pressed={!!media.tracks.audio}
+              disabled={media.busy.audio || busy} aria-pressed={!!media.tracks.audio}
               aria-label={media.tracks.audio ? 'Mute microphone' : 'Enable microphone'} aria-describedby={media.errors.audio ? 'preview-audio-error' : undefined}
-              onClick={() => media.tracks.audio ? media.stop('audio') : void media.start('audio')}>
+              onClick={() => { if (media.tracks.audio) media.stop('audio'); else { media.updatePreferences({ computerAudio: true }); void media.start('audio', { ...media.preferences, computerAudio: true }); } }}>
               {media.tracks.audio ? <Mic /> : <MicOff />}<span>{media.busy.audio ? 'Opening…' : !media.preferences.computerAudio ? 'Audio off' : media.errors.audio ? 'Check mic' : media.tracks.audio ? 'Mic on' : 'Enable mic'}</span>
             </button>
             <button className="device-toggle" data-state={media.errors.video ? 'error' : media.tracks.video ? 'on' : 'off'}
@@ -129,6 +134,7 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
                 <label className="meeting-check"><input type="checkbox" checked={!media.preferences.computerAudio} disabled={busy} aria-describedby="computer-audio-help" onChange={event => { const withoutAudio = event.target.checked; if (withoutAudio) media.stop('audio'); media.updatePreferences({ computerAudio: !withoutAudio }); }} />Join without computer audio</label>
                 <p id="computer-audio-help">For when another device is providing meeting audio.</p>
               </div>
+              <p className="prejoin-recording-info">Meeting audio is processed automatically to create a transcript and AI summary. Video is saved only when the host turns recording on.</p>
               {data.meeting?.recordingEnabled && !recordingAnnounced && <details className="prejoin-recording-info"><summary><Circle aria-hidden="true" /><span>The host may record this meeting.</span><ChevronDown aria-hidden="true" /></summary><p>You’ll see a recording indicator in the call when recording is active.</p></details>}
             </>}
             {data?.state === 'WAITING_FOR_ADMISSION' && <button className="ws-button secondary" disabled={busy} onClick={() => run(async () => { await meetingRequest(`/${meetingId}/cancel`, {}); await refresh(); })}>Cancel request</button>}
@@ -141,4 +147,3 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
     {settings && <DeviceSettings media={media} onClose={() => setSettings(false)} />}
   </>;
 }
-

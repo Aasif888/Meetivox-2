@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ConnectionState, DisconnectReason, Participant, Room, RoomEvent, Track, type RemoteTrack, type LocalVideoTrack } from 'livekit-client';
+import { ConnectionState, DisconnectReason, Participant, Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Mic, MicOff, Video, VideoOff, ScreenShare, PhoneOff, Users, Circle, Square, Volume2, MessageSquare } from 'lucide-react';
 import { LocalRecordingActions, useLocalRecording } from '../local-recording/LocalRecording';
 import { WebinarEngagement } from './WebinarEngagement';

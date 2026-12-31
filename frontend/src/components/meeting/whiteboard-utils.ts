@@ -3,6 +3,10 @@ import type { BinaryFiles } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawElement, NonDeleted } from '@excalidraw/excalidraw/element/types';
 // A shared scene-space page, independent of viewport pixels or device density.
 export const BOARD_PAGE = { width: 1600, height: 900 } as const;
+// Transport keeps objects in insertion order; Excalidraw layers use fractional indices.
+export function orderedBoardElements(elements: BoardElement[]) {
+  return elements.every(element => typeof element.index === 'string') ? [...elements].sort((a,b) => a.index === b.index ? 0 : String(a.index) < String(b.index) ? -1 : 1) : elements;
+}
 export function boardPageView(width: number, height: number) {
   const zoom = Math.max(.1, Math.min(width / BOARD_PAGE.width, height / BOARD_PAGE.height));
   return { scrollX: (width / zoom - BOARD_PAGE.width) / 2, scrollY: (height / zoom - BOARD_PAGE.height) / 2, zoom: { value: zoom } };
@@ -38,7 +42,7 @@ export function reconcileDrawingChanges(changes: PendingDrawingChange[], remote:
 }
 export async function renderBoardPage(page: BoardPage, files: BinaryFiles) {
   const { exportToCanvas } = await import('@excalidraw/excalidraw');
-  const elements = page.elements.filter(element => !element.isDeleted) as unknown as NonDeleted<ExcalidrawElement>[];
+  const elements = orderedBoardElements(page.elements).filter(element => !element.isDeleted) as unknown as NonDeleted<ExcalidrawElement>[];
   const drawing = elements.length ? await exportToCanvas({ elements, files, appState: { exportBackground: false, exportWithDarkMode: false }, exportPadding: 32, maxWidthOrHeight: 1920 }) : null;
   const canvas = document.createElement('canvas'); canvas.width = Math.max(640, drawing?.width || 1600); canvas.height = Math.max(360, drawing?.height || 900);
   const context = canvas.getContext('2d')!; context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
@@ -62,7 +66,7 @@ export async function rasterImage(file: Blob) {
     throw new Error('This image cannot fit the board upload limit. Use a smaller diagram.');
   } finally { bitmap.close(); }
 }
-export async function equationImage(source: string) {
+export async function equationImage(source: string, color = '#17191e') {
   if (!source.trim() || source.length > 2000) throw new Error('Enter an equation up to 2,000 characters.');
   const [{ mathjax }, { TeX }, { SVG }, { liteAdaptor }, { RegisterHTMLHandler }] = await Promise.all([import('mathjax-full/js/mathjax.js'), import('mathjax-full/js/input/tex.js'), import('mathjax-full/js/output/svg.js'), import('mathjax-full/js/adaptors/liteAdaptor.js'), import('mathjax-full/js/handlers/html.js')]);
   const adaptor = liteAdaptor(); const handler = RegisterHTMLHandler(adaptor);
@@ -74,7 +78,7 @@ export async function equationImage(source: string) {
     if (!svg || html.includes('data-mjx-error')) throw new Error('Check the equation syntax.');
     const bounds = svg.getAttribute('viewBox')?.split(/\s+/).map(Number); if (!bounds || bounds.length !== 4 || bounds[2] <= 0 || bounds[3] <= 0) throw new Error('Equation could not be rendered.');
     const width = Math.min(1600, Math.max(160, bounds[2] / 20)); const height = Math.max(40, width * bounds[3] / bounds[2]); if (height > 1600) throw new Error('Use a shorter equation.');
-    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height)); svg.setAttribute('color', '#17191e');
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height)); svg.setAttribute('color', /^#[0-9a-f]{6}$/i.test(color) ? color : '#17191e');
     const url = URL.createObjectURL(new Blob([svg.outerHTML], { type: 'image/svg+xml' }));
     try { const image = new Image(); image.src = url; await image.decode(); const canvas = window.document.createElement('canvas'); canvas.width = width; canvas.height = height; canvas.getContext('2d')!.drawImage(image, 0, 0, width, height); return { dataURL: canvas.toDataURL('image/png'), width, height }; } finally { URL.revokeObjectURL(url); }
   } finally { mathjax.handlers.unregister(handler); }

@@ -2,7 +2,7 @@
 import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import type { Meeting } from '../meetings/meeting-types';
-import { databaseConnection } from './database-connection';
+import { databaseConnection, databasePoolMax } from './database-connection';
 
 @Injectable()
 export class RecordingDatabase implements OnModuleDestroy {
@@ -15,7 +15,7 @@ export class RecordingDatabase implements OnModuleDestroy {
       if (unverifiedDevelopmentTls) console.warn('Development database TLS is not certificate-verified. Configure DATABASE_SSL_CA_FILE before deployment.');
       this.pool = new Pool({
         ...connection,
-        max: 5,
+        max: databasePoolMax(),
         connectionTimeoutMillis: 10000,
         statement_timeout: 15000,
         idleTimeoutMillis: 30000,
@@ -26,12 +26,12 @@ export class RecordingDatabase implements OnModuleDestroy {
   }
   async query<T>(sql: string, values: unknown[] = []): Promise<T[]> {
     try { return (await this.getPool().query<T>(sql, values)).rows; }
-    catch { throw new ServiceUnavailableException('Recording data is temporarily unavailable. Please retry shortly.'); }
+    catch (cause) { throw new ServiceUnavailableException('Recording data is temporarily unavailable. Please retry shortly.', { cause }); }
   }
   async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     let client: PoolClient;
     try { client = await this.getPool().connect(); }
-    catch { throw new ServiceUnavailableException('Recording database is unavailable.'); }
+    catch (cause) { throw new ServiceUnavailableException('Recording database is unavailable.', { cause }); }
     try {
       await client.query('BEGIN');
       const result = await work(client);

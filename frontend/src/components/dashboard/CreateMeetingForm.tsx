@@ -18,7 +18,7 @@ export function CreateMeetingForm({ scheduled = false, onClose }: { scheduled?: 
       creationKey.current ||= crypto.randomUUID();
       const date = scheduled ? new Date(String(values.get('scheduledAt'))) : null;
       if (date && (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())) throw new Error('Choose a date and time in the future.');
-      const result = await meetingRequest<MeetingDetails>('', { creationKey: creationKey.current, title: String(values.get('title')).trim(), scheduledAt: date?.toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, durationMinutes: Number(values.get('duration') || 60), allowGuests: values.get('allowGuests') === 'on', waitingRoom: values.get('waitingRoom') === 'on', passcode: values.get('passcode') || undefined, recordingEnabled: values.get('recordingEnabled') === 'on' });
+      const result = await meetingRequest<MeetingDetails>('', { creationKey: creationKey.current, title: String(values.get('title')).trim(), scheduledAt: date?.toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, durationMinutes: Number(values.get('duration') || 60), allowGuests: values.get('allowGuests') === 'on', waitingRoom: values.get('waitingRoom') === 'on', passcode: values.get('passcode') || undefined });
       if (scheduled) setCreated(result); else router.push(meetingPath(result.id));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create the meeting.'); }
     finally { locked.current = false; setBusy(false); }
@@ -28,8 +28,7 @@ export function CreateMeetingForm({ scheduled = false, onClose }: { scheduled?: 
     <label className="meeting-check"><input name="allowGuests" type="checkbox" />Allow guests with the link</label>
     <label className="meeting-check"><input name="waitingRoom" type="checkbox" defaultChecked />Require host approval to join</label>
     <label>Passcode (optional)<input name="passcode" type="password" minLength={4} maxLength={64} autoComplete="new-password" /></label>
-    <label className="meeting-check"><input name="recordingEnabled" type="checkbox" />Allow the host to record</label>
-    <p className="ws-help">The host starts recording in the room and can enable automatic AI recap with processing consent.</p>
+    <p className="ws-help">Meeting audio is processed automatically for your transcript and AI summary. Video recording stays off unless you select Record video in the meeting.</p>
     {error && <p className="ws-field-error" role="alert">{error}</p>}
     <div className="dialog-actions"><button className="ws-button secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="ws-button" disabled={busy}>{busy ? 'Saving…' : scheduled ? 'Schedule meeting' : 'Create and continue'}</button></div>
   </form>;

@@ -122,6 +122,21 @@ export class MeetingsController {
     if (body?.enable !== undefined && typeof body.enable !== 'boolean') throw new BadRequestException('Invalid recording preference.');
     return this.meetings.recordNotice(id, principal, body?.enable === true);
   }
+  @Post(':id/connected')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  connected(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.meetings.connected(id, req.identity ? { id: req.identity.userId, name: null, guest: false } : null);
+  }
+  @Public()
+  @Post(':id/microphone-activity')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async microphoneActivity(@Param('id') id: string, @Req() req: { headers: Record<string, string | undefined> }) {
+    const principal = await this.auth.resolve(req.headers, id);
+    await this.meetings.rateLimit(`microphone:${id}:${principal?.id ?? 'anonymous'}`, 60);
+    return this.meetings.microphoneActivity(id, principal);
+  }
   @Get(':id/recording')
   @Header('Cache-Control', 'private, no-store')
   recording(@Param('id') id: string, @Req() req: AuthenticatedRequest) {

@@ -1,28 +1,29 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import { Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, newElementWith, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI, BinaryFileData, BinaryFiles, AppState } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import { Track, LocalVideoTrack, RoomEvent } from 'livekit-client';
-import { ArrowLeft, Plus, Copy, Trash2, Undo2, Redo2, ImagePlus, Sigma, Download, Highlighter, Triangle, LockKeyhole, Presentation, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize, MoreHorizontal, Palette, PenLine } from 'lucide-react';
+import { Plus, Copy, Trash2, Undo2, Redo2, Download, LockKeyhole, Presentation, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize, Minimize, MoreHorizontal, PenLine, Check, Clock3, AlertCircle } from 'lucide-react';
 import { MeetingPopover } from './MeetingPopover';
 import { Dialog } from '@/components/dashboard/Dialog';
 import { meetingRequest, MeetingRequestError } from '@/lib/meeting-api';
 import type { WhiteboardProps } from './Whiteboard';
 import type { BoardElement, BoardPage } from './useCollaboration';
-import { boardPageView, drawingFingerprint, elementChanges, reconcileDrawingChanges, renderBoardPage, downloadBlob, rasterImage, equationImage } from './whiteboard-utils';
-import '@excalidraw/excalidraw/index.css';
-import './whiteboard.css';
+import { boardPageView, drawingFingerprint, elementChanges, reconcileDrawingChanges, renderBoardPage, downloadBlob, rasterImage, equationImage, orderedBoardElements } from './whiteboard-utils';
+import { useWhiteboardTools } from './useWhiteboardTools';
+import { WhiteboardTools, type ToolSection } from './WhiteboardTools';
+import { WhiteboardStylePanel } from './WhiteboardStylePanel';
+import { selectedElements, styleFromElement, type BoardTool, type StylePatch } from './whiteboard-tool-state';
 
 if (typeof window !== 'undefined') (window as Window & { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH = '/excalidraw/';
 type Change = { element: Record<string, unknown>; expected: number; before?: BoardElement };
 type HistoryItem = { pageId: string; before: BoardElement[]; after: BoardElement[] };
-const asElements = (items: BoardElement[]) => items as unknown as ExcalidrawElement[];
-export default function WhiteboardEditor({ meetingId, collaboration, room, visible, onBack, onUnsavedChange }: WhiteboardProps) {
+const asElements = (items: BoardElement[]) => orderedBoardElements(items) as unknown as ExcalidrawElement[];
+export default function WhiteboardEditor({ meetingId, collaboration, room, visible, onUnsavedChange, allowExport = false, onToggleFullscreen, fullscreen = false }: WhiteboardProps) {
   const { state, snapshot, command } = collaboration; const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [menu, setMenu] = useState<{ kind: 'pages' | 'access' | 'export' | 'tools' | 'view' | 'options'; anchor: HTMLElement } | null>(null);
-  const [toolsVisible, setToolsVisible] = useState(false);
-  const highlighterStyle = useRef<Pick<AppState, 'currentItemStrokeColor' | 'currentItemStrokeWidth' | 'currentItemOpacity'> | null>(null);
+  const [toolSection, setToolSection] = useState<ToolSection>('drawing');
   const pageFit = useRef(true); const savedFits = useRef(new Map<string, boolean>());
   const [pageId, setPageId] = useState(''); const [follow, setFollow] = useState(true);
   const [save, setSave] = useState<'saved' | 'saving' | 'failed'>('saved'); const [error, setError] = useState('');
@@ -32,12 +33,13 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
   const [assetAttempt, setAssetAttempt] = useState(0);
   const [presenting, setPresenting] = useState(false); const published = useRef<LocalVideoTrack | null>(null); const capture = useRef<HTMLCanvasElement | null>(null);
   const host = !!snapshot?.isHost; const editable = !!snapshot?.canDraw && !!room;
+  const tools = useWhiteboardTools(api, editable);
   const current = state?.pages.find(page => page.id === pageId) || state?.pages.find(page => page.id === state.teacherPage) || state?.pages[0];
   const rendered = useRef<{ pageId: string; elements: BoardElement[] } | null>(null);
   const applied = useRef<{ pageId: string; elements: BoardElement[] } | null>(null); const applying = useRef(false);
   const pending = useRef(new Map<string, Change>()); const pendingPage = useRef(''); const saving = useRef(false); const retryBatch = useRef<{ id: string; pageId: string; changes: Change[] } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null); const mounted = useRef(true); const latest = useRef({ state, current, editable, files }); latest.current = { state, current, editable, files };
-  const fileInput = useRef<HTMLInputElement>(null); const boardContainer = useRef<HTMLDivElement>(null); const pointerAt = useRef(0); const [viewVersion, setViewVersion] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null); const boardContainer = useRef<HTMLDivElement>(null); const pointerAt = useRef(0); const [, setViewVersion] = useState(0);
   const savedView = useRef(new Map<string, Pick<AppState, 'scrollX' | 'scrollY' | 'zoom'>>());
   const fitPage = useCallback(() => {
     const canvas = boardContainer.current;
@@ -49,8 +51,18 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
   }, [api]);
   const dirtySince = useRef(0);
   const needsHydrate = useRef(false);
+  const highlights = useRef(new Set<string>());
+  const equationColors = useRef(new Map<string, symbol>());
   const drawingPointers = useRef(new Set<number>());
   const [interactionVersion, setInteractionVersion] = useState(0);
+  useEffect(() => {
+    if (!editable) { highlights.current.clear(); return; }
+    if (!api || drawingPointers.current.size || !highlights.current.size) return;
+    // Do not replace an element while the engine is still extending its stroke.
+    const elements = api.getSceneElementsIncludingDeleted().map(element => highlights.current.has(element.id) ? newElementWith<ExcalidrawElement>(element, { customData: { ...element.customData, meetivoxTool: 'highlighter' } }) : element);
+    highlights.current.clear();
+    api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api, editable, interactionVersion]);
   useEffect(() => {
     let frame = 0;
     const end = (event: PointerEvent) => {
@@ -132,12 +144,11 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
     document.addEventListener('fullscreenchange', update); window.addEventListener('orientationchange', update);
     update(); return () => { observer.disconnect(); cancelAnimationFrame(frame); document.removeEventListener('fullscreenchange', update); window.removeEventListener('orientationchange', update); };
   }, [api, visible, fitPage]);
-  function changed(elements: readonly ExcalidrawElement[], appState: AppState) {
-    // Highlighter styling belongs to freehand strokes, not the next text or shape.
-    if (highlighterStyle.current && appState.activeTool.type !== 'freedraw' && api) {
-      const previous = highlighterStyle.current;
-      highlighterStyle.current = null;
-      api.updateScene({ appState: previous });
+  function changed(elements: readonly ExcalidrawElement[]) {
+    // Mark new highlight strokes so their contextual style survives saving/reopening.
+    if (editable && api && tools.activeTool() === 'highlighter' && !applying.current) {
+      const previousIds = new Set(applied.current?.elements.map(element => element.id));
+      for (const element of elements) if (element.type === 'freedraw' && !previousIds.has(element.id) && !element.customData?.meetivoxTool) highlights.current.add(element.id);
     }
     // updateScene is asynchronous. Ignore the previous page's final callback
     // until the editor has acknowledged the replacement scene, rather than
@@ -177,9 +188,9 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
     await work(async () => {
       const result = await meetingRequest<{ state: NonNullable<typeof state> }>(`/${meetingId}/collaboration`);
       const remote = result.state.pages.find(page => page.id === pendingPage.current);
-      if (!remote) throw new Error('The shared page was deleted. Download your unsaved copy before choosing another page.');
+      if (!remote) throw new Error(allowExport ? 'The shared page was deleted. Download your unsaved copy before choosing another page.' : 'The shared page was deleted. Your unsaved changes are still visible here.');
       const recovery = reconcileDrawingChanges([...pending.current.values()], remote.elements);
-      if (recovery.conflicts.length) throw new Error(`${recovery.conflicts.length} object(s) have competing edits. Your local version is preserved. Download it before choosing Reload shared board; no shared objects were overwritten.`);
+      if (recovery.conflicts.length) throw new Error(`${recovery.conflicts.length} object(s) have competing edits. Your local version is preserved. Reloading the shared board will discard your unsaved changes.`);
       pending.current = new Map(recovery.retry.map(change => [String(change.element.id), change]));
       retryBatch.current = null; needsHydrate.current = true;
       if (!pending.current.size) { applied.current = null; setSave('saved'); await collaboration.refresh(); }
@@ -214,11 +225,71 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
     setFiles(previous => ({ ...previous, [file.id]: file })); api.addFiles([file]);
     const view = api.getAppState(); const candidate = equationTarget.current ? api.getSceneElements().find(element => element.id === equationTarget.current) : null;
     const existing = candidate?.type === 'image' ? candidate : null;
-    const scale = Math.min(1, 600 / image.width); const values = { type: 'image' as const, x: existing?.x ?? -view.scrollX + 80, y: existing?.y ?? -view.scrollY + 80, width: image.width * scale, height: image.height * scale, fileId: file.id, status: 'saved' as const, customData: source ? { equation: source } : undefined };
+    const preferred = tools.getStyle(source ? 'equation' : 'image');
+    const style = existing && source ? styleFromElement(existing, preferred) : preferred;
+    const scale = Math.min(1, 600 / image.width) * (source ? style.fontSize / 20 : 1);
+    const width = image.width * scale, height = image.height * scale;
+    const x = source ? style.textAlign === 'center' ? (1600 - width) / 2 : style.textAlign === 'right' ? 1560 - width : 40 : -view.scrollX + 80;
+    const values = { type: 'image' as const, x: existing?.x ?? x, y: existing?.y ?? -view.scrollY + 80, width, height, opacity: existing?.opacity ?? style.opacity, fileId: file.id, status: 'saved' as const, customData: source ? { equation: source, equationStyle: { color: style.strokeColor, size: style.fontSize, align: style.textAlign } } : undefined };
     const element = existing ? { ...existing, ...values, id: existing.id, version: existing.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 30) } : convertToExcalidrawElements([values])[0];
-    api.updateScene({ elements: [...api.getSceneElementsIncludingDeleted().filter(item => item.id !== existing?.id), element], captureUpdate: CaptureUpdateAction.NEVER }); equationTarget.current = null;
+    api.updateScene({ elements: existing ? api.getSceneElementsIncludingDeleted().map(item => item.id === existing.id ? element : item) : [...api.getSceneElementsIncludingDeleted(), element], appState: { selectedElementIds: { [element.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); equationTarget.current = null;
+  }
+  function editEquation() {
+    const selected = api ? selectedElements(api).find(element => element.customData?.equation) : null;
+    equationTarget.current = selected?.id || null; setEquation(String(selected?.customData?.equation || ''));
+  }
+  async function saveEquation() {
+    if (equation === null || !api) return;
+    const existing = api.getSceneElements().find(element => element.id === equationTarget.current);
+    const style = existing ? styleFromElement(existing, tools.getStyle('equation')) : tools.getStyle('equation');
+    await insertImage(await equationImage(equation, style.strokeColor), equation);
+    setEquation(null);
+  }
+  function focusEditor() { boardContainer.current?.querySelector<HTMLElement>('.excalidraw')?.focus({ preventScroll: true }); }
+  function chooseTool(tool: BoardTool) {
+    if (!api || !editable) return;
+    tools.choose(tool);
+    if (tool === 'image') { equationTarget.current = null; fileInput.current?.click(); }
+    else if (tool === 'equation') editEquation();
+    else if (tool === 'triangle') {
+      const view = api.getAppState(), style = tools.getStyle('triangle');
+      const elements = convertToExcalidrawElements([{ type: 'line', x: -view.scrollX + 100, y: -view.scrollY + 100, width: 160, height: 140, points: [[0,140],[80,0],[160,140],[0,140]], ...style, roundness: style.roundness === 'round' ? {type:2} : null, customData: { meetivoxTool: 'triangle' } }]);
+      api.updateScene({ elements: [...api.getSceneElementsIncludingDeleted(), ...elements], appState: { selectedElementIds: { [elements[0].id]: true } }, captureUpdate: CaptureUpdateAction.NEVER });
+      focusEditor();
+    } else focusEditor();
+  }
+  function changeStyle(patch: StylePatch) {
+    if (!api || !editable) return;
+    tools.change(patch);
+    if (!patch.strokeColor) return;
+    const equations = selectedElements(api).filter(element => !element.locked && element.customData?.equation);
+    if (!equations.length) return;
+    const targetPage = current?.id;
+    for (const target of equations) {
+      const request = Symbol(); equationColors.current.set(target.id, request);
+      // Color inputs emit continuously. Let the last choice win without locking
+      // unrelated board controls while an equation image is being generated.
+      void (async () => {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (!mounted.current || equationColors.current.get(target.id) !== request) return;
+        const source = String(target.customData!.equation);
+        const image = await equationImage(source, patch.strokeColor);
+        const file = await meetingRequest<BinaryFileData>(`/${meetingId}/collaboration/assets`, { dataURL: image.dataURL });
+        if (!mounted.current || !latest.current.editable || latest.current.current?.id !== targetPage || equationColors.current.get(target.id) !== request) return;
+        const currentElement = api.getSceneElements().find(item => item.id === target.id);
+        if (!currentElement || currentElement.locked || currentElement.customData?.equation !== source) return;
+        setFiles(previous => ({ ...previous, [file.id]: file })); api.addFiles([file]);
+        api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map(item => item.id === target.id ? newElementWith<ExcalidrawElement>(item, { fileId: file.id, customData: { ...item.customData, equationStyle: { ...item.customData?.equationStyle, color: patch.strokeColor } } } as Partial<ExcalidrawElement>) : item), captureUpdate: CaptureUpdateAction.NEVER });
+      })().catch(cause => { if (mounted.current && equationColors.current.get(target.id) === request) setError(cause instanceof Error ? cause.message : 'Could not update the equation color. Try again.'); });
+    }
+  }
+  function finishDrawing() {
+    // Invoke the engine's Enter shortcut, including multi-point cleanup.
+    const editor = boardContainer.current?.querySelector<HTMLElement>('.excalidraw');
+    editor?.focus(); editor?.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',code:'Enter',bubbles:true}));
   }
   async function exportPage(pdf: boolean) { await work(async () => {
+    if (!allowExport) return;
     await flush(); if (pending.current.size || retryBatch.current) throw new Error('Save your changes before exporting.');
     const permission = await meetingRequest<{ state: NonNullable<typeof state>; assetIds: string[] }>(`/${meetingId}/collaboration`);
     const exportFiles: BinaryFiles = { ...files }; for (const id of permission.assetIds) if (!exportFiles[id]) exportFiles[id] = await meetingRequest<BinaryFileData>(`/${meetingId}/collaboration/assets/${id}`);
@@ -257,44 +328,60 @@ export default function WhiteboardEditor({ meetingId, collaboration, room, visib
   function changeZoom(factor: number) { if (!api) return; pageFit.current = false; const zoom = Math.min(4,Math.max(.1,api.getAppState().zoom.value * factor)); api.updateScene({ appState: { zoom: { value: zoom as AppState['zoom']['value'] } } }); setViewVersion(value => value + 1); }
   function fit(all: boolean) { if (!api) return; if (all) fitPage(); else { pageFit.current = false; const selected = api.getAppState().selectedElementIds; const items = api.getSceneElements().filter(element => selected[element.id]); api.scrollToContent(items.length ? items : api.getSceneElements(), { fitToContent: true, viewportZoomFactor: .85, animate: false }); } setMenu(null); }
   if (!state || !current) return <div className="board-loading" role="status">{collaboration.error || 'Loading saved board…'}</div>;
-  return <section className={`teaching-board ${visible ? '' : 'board-hidden'}`} aria-label="Teaching whiteboard" data-tools-visible={toolsVisible}>
-    <header className="board-heading">
-      <button aria-label="Pages" title="Pages" aria-expanded={menu?.kind === 'pages'} onClick={event => toggleMenu('pages',event.currentTarget)}>{state.pages.findIndex(page => page.id === current.id)+1}/{state.pages.length}<ChevronRight size={15} /></button>
-      <div className="board-page-identity"><strong title={current.title}>{current.title}</strong><span role="status" className={`board-save ${save}`}>{save === 'saved' ? 'Saved' : save === 'saving' ? 'Saving…' : 'Save failed'}</span></div>
-      {host && room && <button className="board-present" aria-label={presenting ? 'Stop presenting' : 'Present board'} disabled={working || save !== 'saved'} onClick={present} aria-pressed={presenting}><Presentation size={17} /><span>{presenting ? 'Stop presenting' : 'Present board'}</span></button>}
-      {editable && <button aria-label={toolsVisible ? "Hide drawing tools" : "Show drawing tools"} title={toolsVisible ? "Hide drawing tools" : "Show drawing tools"} aria-pressed={toolsVisible} onClick={() => setToolsVisible(value => !value)}><PenLine size={18} /></button>}
-      {editable && <button className="board-teaching-tools" title="Teaching tools: image, equation and highlighter" aria-label="Teaching tools" aria-expanded={menu?.kind === 'tools'} onClick={event => toggleMenu('tools',event.currentTarget)}><Sigma size={18} /><span>Teaching tools</span></button>}
-      <button className="board-desktop-action" aria-label="Editing access" title={editable ? 'You can draw' : 'View only'} aria-expanded={menu?.kind === 'access'} onClick={event => toggleMenu('access',event.currentTarget)}><LockKeyhole size={16} /><span className="board-access-label">{editable ? 'You can draw' : 'View only'}</span></button>
-      <button className="board-desktop-action" aria-label="Export whiteboard" title="Export" onClick={event => toggleMenu('export',event.currentTarget)}><Download size={17} /></button>
-      <button className="board-mobile-options" aria-label="Whiteboard options" title="Whiteboard options" aria-expanded={menu?.kind === 'options'} onClick={event => toggleMenu('options',event.currentTarget)}><MoreHorizontal size={18} /></button>
-    </header>
-    {(error || fileError) && <div className="board-error" role="alert">{error || fileError}{fileError && <button onClick={() => { setFileError(''); setAssetAttempt(value => value + 1); }}>Retry images</button>}{save === 'failed' && <><button onClick={() => flush()}>Retry save</button><button onClick={reconcileSave}>Reconcile changes</button><button onClick={downloadUnsaved}>Download unsaved copy</button><button onClick={() => { if (window.confirm('Discard your unsaved changes and reload the shared board?')) { pending.current.clear(); retryBatch.current = null; applied.current = null; rendered.current = null; setSave('saved'); setError(''); void collaboration.refresh(); } }}>Reload shared board</button></>}</div>}
+  const pageIndex = state.pages.findIndex(page => page.id === current.id);
+  const saveLabel = save === 'saved' ? 'Saved' : save === 'saving' ? 'Saving…' : 'Save failed';
+  return <section className={`teaching-board ${visible ? '' : 'board-hidden'}`} aria-label="Teaching whiteboard">
+    {(error || fileError) && <div className="board-error" role="alert">{error || fileError}{fileError && <button onClick={() => { setFileError(''); setAssetAttempt(value => value + 1); }}>Retry images</button>}{save === 'failed' && <><button onClick={() => flush()}>Retry save</button><button onClick={reconcileSave}>Reconcile changes</button>{allowExport && <button onClick={downloadUnsaved}>Download unsaved copy</button>}<button onClick={() => { if (window.confirm('Discard your unsaved changes and reload the shared board?')) { pending.current.clear(); retryBatch.current = null; applied.current = null; rendered.current = null; setSave('saved'); setError(''); void collaboration.refresh(); } }}>Reload shared board</button></>}</div>}
     {!follow && !host && <div className="board-follow">You are browsing independently.<button onClick={() => { setFollow(true); setPageId(state.teacherPage); }}>Return to teacher</button></div>}
     <div className="board-workspace">
+      <div className="board-side board-left">
+        <section className="board-control-panel board-pages-panel" aria-label="Page navigation">
+          <h2 className="board-panel-label">Pages</h2>
+          <div className="board-page-navigation">
+            <button className="board-page-step" aria-label="Previous page" title="Previous page" disabled={working || pageIndex === 0} onClick={() => void selectPage(state.pages[pageIndex - 1].id)}><ChevronLeft size={18} /></button>
+            <button className="board-page-picker" aria-label={`Pages: ${current.title}, ${pageIndex + 1} of ${state.pages.length}`} title={`${current.title} · ${pageIndex + 1} / ${state.pages.length}`} aria-expanded={menu?.kind === 'pages'} onClick={event => toggleMenu('pages',event.currentTarget)}><span className="board-page-title">{current.title}</span><span className="board-page-count">{pageIndex + 1}<span aria-hidden="true"> / </span>{state.pages.length}</span></button>
+            <button className="board-page-step" aria-label="Next page" title="Next page" disabled={working || pageIndex === state.pages.length - 1} onClick={() => void selectPage(state.pages[pageIndex + 1].id)}><ChevronRight size={18} /></button>
+          </div>
+        </section>
+        {editable && <section className="board-control-panel board-tools-panel" aria-label="Board tools">
+          <h2 className="board-panel-label">Board tools</h2>
+          <WhiteboardTools controls={tools} section={toolSection} onSection={setToolSection} onTool={chooseTool} />
+          <button className="board-compact-tools" title="Board tools" aria-label="Board tools" aria-expanded={menu?.kind === 'tools'} onClick={event => toggleMenu('tools',event.currentTarget)}><PenLine size={18} /></button>
+        </section>}
+      </div>
+      <div className="board-side board-right">
+        <section className="board-control-panel board-session-panel" aria-label="Board status and presentation">
+          <span role="status" aria-label={saveLabel} title={saveLabel} className={`board-save ${save}`}>{save === 'saved' ? <Check size={16} /> : save === 'saving' ? <Clock3 size={16} /> : <AlertCircle size={16} />}<span className="board-action-label">{saveLabel}</span></span>
+          {host && room && <button className="board-panel-action board-present" aria-label={presenting ? 'Stop presenting' : 'Present board'} title={presenting ? 'Stop presenting' : 'Present board'} disabled={working || save !== 'saved'} onClick={present} aria-pressed={presenting}><Presentation size={18} /><span className="board-action-label">{presenting ? 'Stop presenting' : 'Present board'}</span></button>}
+          <button className="board-panel-action board-access" aria-label="Editing access" title={editable ? 'You can draw' : 'View only'} aria-expanded={menu?.kind === 'access'} onClick={event => toggleMenu('access',event.currentTarget)}><LockKeyhole size={18} /><span className="board-action-label">{editable ? 'You can draw' : 'View only'}</span></button>
+          {allowExport && <button className="board-panel-action board-export" aria-label="Export whiteboard" title="Export whiteboard" onClick={event => toggleMenu('export',event.currentTarget)}><Download size={18} /><span className="board-action-label">Download</span></button>}
+          <button className="board-mobile-options" aria-label="Whiteboard options" title="Whiteboard options" aria-expanded={menu?.kind === 'options'} onClick={event => toggleMenu('options',event.currentTarget)}><MoreHorizontal size={18} /></button>
+        </section>
+      </div>
       <div className={`board-canvas paper-${current.background}`} ref={boardContainer} onPointerDownCapture={event => { if (event.target instanceof HTMLCanvasElement) drawingPointers.current.add(event.pointerId); }} onKeyDownCapture={event => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || (event.target as HTMLElement).isContentEditable) return; if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); void undo(event.shiftKey); } }} onDropCapture={event => { event.preventDefault(); event.stopPropagation(); const file = event.dataTransfer.files[0]; if (file && editable) void work(async () => insertImage(await rasterImage(file))); }}>
-        <Excalidraw excalidrawAPI={setApi} onChange={changed} viewModeEnabled={!editable} zenModeEnabled={!toolsVisible} theme="light" handleKeyboardGlobally={false} aiEnabled={false} validateEmbeddable={false} gridModeEnabled={current.background === 'grid'} initialData={{ elements: asElements(current.elements), scrollToContent: false, appState: { viewBackgroundColor: 'transparent', currentItemFontFamily: 2, currentItemRoughness: 0, currentItemStrokeColor: '#17191e', currentItemStrokeWidth: 2 } }} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false, export: false, saveAsImage: false, changeViewBackgroundColor: false, toggleTheme: false }, tools: { image: false } }} onPaste={(data, event) => { const file = event?.clipboardData?.files[0]; if (file) { if (editable) void work(async () => insertImage(await rasterImage(file))); return false; } return editable; }} onPointerUpdate={({ pointer, button }) => { if (pointer.tool === 'laser' && button === 'down' && editable && Date.now() - pointerAt.current > 350) { pointerAt.current = Date.now(); void meetingRequest(`/${meetingId}/collaboration/laser`, { pageId: current.id, x: pointer.x, y: pointer.y }).catch(() => {}); } }} onScrollChange={(scrollX, scrollY, zoom) => {
+        <Excalidraw excalidrawAPI={setApi} onChange={changed} viewModeEnabled={!editable} zenModeEnabled theme="light" handleKeyboardGlobally={false} aiEnabled={false} validateEmbeddable={false} gridModeEnabled={current.background === 'grid'} initialData={{ elements: asElements(current.elements), scrollToContent: false, appState: { viewBackgroundColor: 'transparent', currentItemFontFamily: 2, currentItemRoughness: 0, currentItemStrokeColor: '#17191e', currentItemStrokeWidth: 2 } }} UIOptions={{ dockedSidebarBreakpoint: 100000, canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false, export: false, saveAsImage: false, changeViewBackgroundColor: false, toggleTheme: false }, tools: { image: false } }} onPaste={(_data, event) => { const file = event?.clipboardData?.files[0]; if (file) { if (editable) void work(async () => insertImage(await rasterImage(file))); return false; } return editable; }} onPointerUpdate={({ pointer, button }) => { if (pointer.tool === 'laser' && button === 'down' && editable && Date.now() - pointerAt.current > 350) { pointerAt.current = Date.now(); void meetingRequest(`/${meetingId}/collaboration/laser`, { pageId: current.id, x: pointer.x, y: pointer.y }).catch(() => {}); } }} onScrollChange={(scrollX, scrollY, zoom) => {
           const canvas = boardContainer.current;
           if (canvas && pageFit.current) { const view = boardPageView(canvas.clientWidth, canvas.clientHeight); if (Math.abs(zoom.value - view.zoom.value) > .002 || Math.abs(scrollX - view.scrollX) > 1 || Math.abs(scrollY - view.scrollY) > 1) pageFit.current = false; }
           setViewVersion(value => value + 1);
         }}><MainMenu /></Excalidraw>
         {api && (snapshot?.lasers || []).filter(laser => laser.pageId === current.id && laser.actor !== room?.localParticipant.identity && laser.until > Date.now()).map(laser => { const position = sceneCoordsToViewportCoords({ sceneX: laser.x, sceneY: laser.y }, api.getAppState()); const bounds = boardContainer.current?.getBoundingClientRect(); return <span key={laser.actor} className="board-laser" style={{ left: position.x - (bounds?.left || 0), top: position.y - (bounds?.top || 0) }}><i />{laser.name}</span>; })}
       </div>
-    </div>
+    {editable && <WhiteboardStylePanel controls={tools} canvasRef={boardContainer} visible={visible} onChange={changeStyle} onEditEquation={editEquation} onFinish={finishDrawing} />}
     <div className="board-corner-controls">
-      <div className="board-history"><button disabled={!editable || working || !undoStack.length || save !== 'saved'} title="Undo my change (Ctrl+Z)" aria-label="Undo my change" onClick={() => undo()}><Undo2 size={17} /></button><button disabled={!editable || working || !redoStack.length || save !== 'saved'} title="Redo my change (Ctrl+Shift+Z)" aria-label="Redo my change" onClick={() => undo(true)}><Redo2 size={17} /></button></div>
-      <div className="board-zoom"><button aria-label="Zoom out" title="Zoom out" onClick={() => changeZoom(.8)}><ZoomOut size={17} /></button><button aria-label="Zoom and fit options" title="Zoom and fit options" onClick={event => toggleMenu('view',event.currentTarget)}>{Math.round((api?.getAppState().zoom.value || 1)*100)}%</button><button aria-label="Zoom in" title="Zoom in" onClick={() => changeZoom(1.25)}><ZoomIn size={17} /></button><button aria-label="Fit page" title="Fit page" onClick={() => fit(true)}><Maximize size={16} /></button></div>
+      <div className="board-corner-slot"><div className="board-history"><button disabled={!editable || working || !undoStack.length || save !== 'saved'} title="Undo my change (Ctrl+Z)" aria-label="Undo my change" onClick={() => undo()}><Undo2 size={17} /></button><button disabled={!editable || working || !redoStack.length || save !== 'saved'} title="Redo my change (Ctrl+Shift+Z)" aria-label="Redo my change" onClick={() => undo(true)}><Redo2 size={17} /></button></div></div>
+      <div className="board-corner-slot"><div className="board-zoom"><button className="board-zoom-step" aria-label="Zoom out" title="Zoom out" onClick={() => changeZoom(.8)}><ZoomOut size={17} /></button><button aria-label="Zoom and fit options" title="Zoom and fit options" onClick={event => toggleMenu('view',event.currentTarget)}>{Math.round((api?.getAppState().zoom.value || 1)*100)}%</button><button className="board-zoom-step" aria-label="Zoom in" title="Zoom in" onClick={() => changeZoom(1.25)}><ZoomIn size={17} /></button>{onToggleFullscreen ? <button aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={onToggleFullscreen}>{fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}</button> : <button aria-label="Fit page" title="Fit page" onClick={() => fit(true)}><Maximize size={17} /></button>}</div></div>
     </div>
-    {menu && <MeetingPopover anchor={menu.anchor} title={{pages:'Pages',access:'Editing access',export:'Export',tools:'Teaching tools',view:'Zoom and fit',options:'Whiteboard options'}[menu.kind]} className="board-popover" onClose={() => setMenu(null)}>
-      {menu.kind === 'options' && <div className="board-menu-actions">{host && room && <button disabled={working || save !== 'saved'} onClick={() => { void present(); setMenu(null); }}><Presentation size={18} />{presenting ? 'Stop presenting' : 'Present board'}</button>}<p>{editable ? 'You can draw' : 'View only'}</p><button onClick={() => setMenu({kind:'access',anchor:menu.anchor})}><LockKeyhole size={18} />Editing access</button><button onClick={() => setMenu({kind:'export',anchor:menu.anchor})}><Download size={18} />Export whiteboard</button><button onClick={() => setMenu({kind:'view',anchor:menu.anchor})}><Maximize size={18} />Zoom and fit</button></div>}
+    </div>
+    {menu && <MeetingPopover anchor={menu.anchor} title={{pages:'Pages',access:'Editing access',export:'Export',tools:'Board tools',view:'Zoom and fit',options:'Whiteboard options'}[menu.kind]} className={`board-popover ${menu.kind === 'tools' ? 'board-tools-popover' : ''}`} onClose={() => setMenu(null)}>
+      {menu.kind === 'options' && <div className="board-menu-actions">{editable && <button onClick={() => setMenu({kind:'tools',anchor:menu.anchor})}><PenLine size={18} />Board tools</button>}{host && room && <button disabled={working || save !== 'saved'} onClick={() => { void present(); setMenu(null); }}><Presentation size={18} />{presenting ? 'Stop presenting' : 'Present board'}</button>}<p>{saveLabel} · {editable ? 'You can draw' : 'View only'}</p><button onClick={() => setMenu({kind:'access',anchor:menu.anchor})}><LockKeyhole size={18} />Editing access</button>{allowExport && <button onClick={() => setMenu({kind:'export',anchor:menu.anchor})}><Download size={18} />Export whiteboard</button>}<button onClick={() => setMenu({kind:'view',anchor:menu.anchor})}><Maximize size={18} />Zoom and fit</button></div>}
       {menu.kind === 'pages' && <><nav className="board-pages" aria-label="Whiteboard pages">{state.pages.map((page,index) => <button className={page.id === current.id ? 'selected' : ''} aria-current={page.id === current.id ? 'page' : undefined} key={page.id} onClick={() => { void selectPage(page.id); setMenu(null); }}><PageThumbnail page={page} files={files} /><span>{index+1}. {page.title}</span></button>)}</nav>{host && room && <div className="board-menu-actions"><button disabled={working} onClick={() => { void pageAction('page-add',{title:`Page ${state.pages.length+1}`}); setMenu(null); }}><Plus size={16} />Add page</button><label>Background<select value={current.background} onChange={event => pageAction('background', { value: event.target.value })}><option value="plain">Plain</option><option value="ruled">Ruled</option><option value="grid">Grid</option></select></label><button disabled={working} onClick={() => { const title = prompt('Page title', current.title); if (title?.trim()) void pageAction('page-rename', { title }); }}>Rename page</button><button disabled={working} onClick={() => pageAction('page-duplicate', { title: `${current.title.slice(0, 70)} (copy)` })}><Copy size={16} />Duplicate page</button><button disabled={working || state.pages[0].id === current.id} onClick={() => { const ids = state.pages.map(page => page.id), index = ids.indexOf(current.id); [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]]; void pageAction('page-order', { ids }); }}><ChevronLeft size={16} />Move page earlier</button><button disabled={working} onClick={() => { if (confirm('Clear all objects on this page for everyone?')) void pageAction('page-clear'); }}>Clear page</button><button disabled={working || state.pages.length < 2} onClick={() => { if (confirm('Delete this page for everyone?')) void pageAction('page-delete'); }}><Trash2 size={16} />Delete page</button></div>}</>}
       {menu.kind === 'access' && <div className="board-menu-actions"><p>{editable ? 'You can draw' : 'View only'}</p>{host && room ? <><button disabled={working} onClick={() => pageAction('permission', { locked: !state.locked })}><LockKeyhole size={16} />{state.locked ? 'Unlock editing' : 'Lock student editing'}</button><button disabled={working} onClick={() => pageAction('permission', { everyone: !state.everyone })}>{state.everyone ? 'Revoke everyone’s drawing permission' : 'Let everyone draw'}</button><p>Individual drawing permissions are in Participants.</p></> : <p>The host manages drawing access. Your zoom and panel choices are private to you.</p>}</div>}
-      {menu.kind === 'export' && <div className="board-menu-actions"><button aria-label="Export current page as PNG" disabled={working || save !== 'saved'} onClick={() => { void exportPage(false); setMenu(null); }}>Current page · PNG</button><button aria-label="Export all pages as PDF" disabled={working || save !== 'saved'} onClick={() => { void exportPage(true); setMenu(null); }}>All pages · PDF</button></div>}
-      {menu.kind === 'tools' && <div className="board-menu-actions" onClick={event => { if ((event.target as HTMLElement).closest('button')) setMenu(null); }}>      {editable && <><button title="Highlighter" aria-label="Highlighter" onClick={() => { if (!api) return; const view = api.getAppState(); api.setActiveTool({ type: 'freedraw' }); highlighterStyle.current ??= { currentItemStrokeColor: view.currentItemStrokeColor, currentItemStrokeWidth: view.currentItemStrokeWidth, currentItemOpacity: view.currentItemOpacity }; api.updateScene({ appState: { currentItemStrokeColor: '#eab308', currentItemStrokeWidth: 12, currentItemOpacity: 30 } }); }}><Highlighter size={18} />Highlighter</button><button title="Triangle" aria-label="Insert triangle" onClick={() => { if (!api) return; const view = api.getAppState(); api.updateScene({ elements: [...api.getSceneElementsIncludingDeleted(), ...convertToExcalidrawElements([{ type: 'line', x: -view.scrollX + 100, y: -view.scrollY + 100, width: 160, height: 140, points: [[0, 0], [160, 0], [80, 140], [0, 0]], strokeColor: '#17191e', backgroundColor: 'transparent', roughness: 0 }])], captureUpdate: CaptureUpdateAction.NEVER }); }}><Triangle size={18} />Triangle</button><button title="Insert image" aria-label="Insert image" onClick={() => { equationTarget.current = null; fileInput.current?.click(); }}><ImagePlus size={18} />Image</button><button title="Insert or edit selected equation" onClick={() => { const selected = api?.getAppState().selectedElementIds || {}; const element = api?.getSceneElements().find(element => selected[element.id] && element.customData?.equation); equationTarget.current = element?.id || null; setEquation(String(element?.customData?.equation || '')); }}><Sigma size={18} />Equation</button></>}
-</div>}
+      {allowExport && menu.kind === 'export' && <div className="board-menu-actions"><button aria-label="Export current page as PNG" disabled={working || save !== 'saved'} onClick={() => { void exportPage(false); setMenu(null); }}>Current page · PNG</button><button aria-label="Export all pages as PDF" disabled={working || save !== 'saved'} onClick={() => { void exportPage(true); setMenu(null); }}>All pages · PDF</button></div>}
+      {menu.kind === 'tools' && editable && <WhiteboardTools controls={tools} section={toolSection} onSection={setToolSection} onTool={chooseTool} />}
       {menu.kind === 'view' && <div className="board-menu-actions"><button onClick={() => changeZoom(1.25)}><ZoomIn size={18} />Zoom in</button><button onClick={() => changeZoom(.8)}><ZoomOut size={18} />Zoom out</button><button onClick={() => fit(true)}>Fit page</button><button onClick={() => fit(false)}>Fit content / selection</button><button onClick={() => { pageFit.current = false; if (api) api.updateScene({appState:{zoom:{value:1 as AppState['zoom']['value']}}}); setMenu(null); setViewVersion(value=>value+1); }}>Reset zoom · 100%</button><p>Fit page shows the same 16:9 writing area on every device. Zoom for detail, or fit content to find drawings outside this area. Neither changes your drawing.</p></div>}
     </MeetingPopover>}
     <input ref={fileInput} type="file" accept="image/png,image/jpeg" hidden onChange={event => { const file=event.target.files?.[0]; event.target.value=''; if(file) void work(async()=>insertImage(await rasterImage(file))); }} />
-    {equation !== null && <Dialog title="Mathematical equation" onClose={() => setEquation(null)} className="board-equation-dialog"><label>TeX source<textarea value={equation} maxLength={2000} onChange={event => setEquation(event.target.value)} placeholder={'E = mc^2 or \\frac{a}{b}'} rows={4} /></label><p>Select an equation and choose Equation to edit its source.</p><button disabled={working || !equation.trim()} onClick={() => work(async () => { await insertImage(await equationImage(equation), equation); setEquation(null); })}>{working ? 'Rendering…' : 'Insert equation'}</button></Dialog>}
+    {equation !== null && <Dialog title="Mathematical equation" onClose={() => setEquation(null)} className="board-equation-dialog"><label>TeX source<textarea value={equation} maxLength={2000} onChange={event => setEquation(event.target.value)} placeholder={'E = mc^2 or \\frac{a}{b}'} rows={4} /></label><p>Select an equation and choose Equation to edit its source.</p><button disabled={working || !equation.trim()} onClick={() => work(saveEquation)}>{working ? 'Rendering…' : equationTarget.current ? 'Save equation' : 'Insert equation'}</button></Dialog>}
   </section>;
 }
 function PageThumbnail({ page, files }: { page: BoardPage; files: BinaryFiles }) {

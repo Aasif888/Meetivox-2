@@ -7,8 +7,8 @@ datasource db {
   provider = "postgresql"
 }
 
-// Initial identity mapping for future invite-only authentication.
-// No migrations have been applied. Never store transcript text here.
+// Legacy identity mapping only. Meeting content is stored separately in
+// MeetingCollaboration, MeetingBoardAsset, RecordingTranscript and RecordingSummary.
 model AppUser {
   id             String   @id @default(uuid()) @db.Uuid
   supabaseUserId String   @unique @db.Uuid
@@ -30,6 +30,7 @@ model Meeting {
   recordingNoticeAt   DateTime? @db.Timestamptz(6)
   startedAt           DateTime? @db.Timestamptz(6)
   endedAt             DateTime? @db.Timestamptz(6)
+  microphoneActiveAt  DateTime? @db.Timestamptz(6)
   recapAudience       String   @default("HOST")
   allowDownloads      Boolean  @default(false)
   createdAt           DateTime @default(now()) @db.Timestamptz(6)
@@ -51,7 +52,7 @@ model Meeting {
   access              MeetingAccess[]
   admissions          MeetingAdmission[]
   participants        MeetingParticipant[]
-  recording           Recording?
+  recordings          Recording[]
   collaboration       MeetingCollaboration?
   boardAssets         MeetingBoardAsset[]
   operations          MeetingOperation[]
@@ -69,6 +70,7 @@ model MeetingParticipant {
   leftAt DateTime? @db.Timestamptz(6)
   removedAt DateTime? @db.Timestamptz(6)
   participantSid String?
+  microphoneActiveAt DateTime? @db.Timestamptz(6)
   meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   @@id([meetingId, userId])
   @@index([userId])
@@ -78,7 +80,9 @@ model Recording {
   summary         RecordingSummary?
   transcript      RecordingTranscript?
   id              String @id @db.Uuid
-  meetingId       String @unique @db.Uuid
+  meetingId       String @db.Uuid
+  captureKind     String @default("VIDEO")
+  requestKey      String? @db.Uuid
   ownerId         String
   objectKey       String @unique
   versionId       String?
@@ -94,12 +98,17 @@ model Recording {
   meeting         Meeting @relation(fields: [meetingId], references: [id])
   @@index([ownerId, createdAt])
   @@index([status])
+  @@index([meetingId, captureKind, createdAt])
+  @@unique([meetingId, requestKey])
+  // Partial unique indexes in SQL enforce one audio source and one pending
+  // capture per kind. Completed video clips can be followed by another clip.
 }
 
 // Private backend-only data. Access follows the parent recording on every read.
 model MeetingAiRecap {
   meetingId String @id @db.Uuid
   enabled Boolean @default(false)
+  automatic Boolean @default(false)
   language String @default("multi")
   requestedBy String
   consentedAt DateTime @default(now()) @db.Timestamptz(6)
@@ -126,6 +135,8 @@ model RecordingSummary {
 }
 
 model RecordingTranscript {
+  speechDetected Boolean?
+  vadCheckedAt DateTime? @db.Timestamptz(6)
   recordingId String @id @db.Uuid
   status String @default("QUEUED")
   language String @default("multi")
@@ -135,6 +146,7 @@ model RecordingTranscript {
   runId String? @db.Uuid
   text String?
   segments Json?
+  speakerAssignments Json @default("{}")
   errorCode String?
   startedAt DateTime? @db.Timestamptz(6)
   completedAt DateTime? @db.Timestamptz(6)

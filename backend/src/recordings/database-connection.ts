@@ -1,5 +1,15 @@
 import { readFileSync } from 'node:fs';
 
+/** PGlite review databases require one connection; real Postgres defaults to five. */
+export function databasePoolMax(env: NodeJS.ProcessEnv = process.env) {
+  const value = env.DATABASE_POOL_MAX?.trim();
+  if (!value) return 5;
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 20) {
+    throw new Error('DATABASE_POOL_MAX must be an integer between 1 and 20.');
+  }
+  return Number(value);
+}
+
 /** Keep credentials out of errors; never let URL SSL flags replace the CA options. */
 export function databaseConnection(env: NodeJS.ProcessEnv = process.env) {
   let url: URL;

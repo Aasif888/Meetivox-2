@@ -28,10 +28,10 @@ export class DashboardController {
       }
     } catch { completedMeetings = null; upcomingMeetings = null; periods = undefined; }
     try {
-      const [total] = await this.db.query<{ count: number }>(`SELECT count(*)::int AS count FROM "RecordingSummary" s JOIN "Recording" r ON r.id=s."recordingId" JOIN "Meeting" m ON m.id=r."meetingId" JOIN "MeetingAiRecap" p ON p."meetingId"=m.id WHERE m."meetingType"='MEETING' AND p.enabled AND s.status='READY' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now()) AND ${recordingAccess}`,[owner]);
+      const [total] = await this.db.query<{ count: number }>(`SELECT count(DISTINCT m.id)::int AS count FROM "RecordingSummary" s JOIN "Recording" r ON r.id=s."recordingId" JOIN "Meeting" m ON m.id=r."meetingId" JOIN "MeetingAiRecap" p ON p."meetingId"=m.id WHERE m."meetingType"='MEETING' AND p.enabled AND r."captureKind"=CASE WHEN p.automatic THEN 'AUDIO' ELSE 'VIDEO' END AND s.status='READY' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now()) AND ${recordingAccess}`,[owner]);
       readySummaries = total.count;
       if (periods) for (const days of [7,30,90]) {
-        const [row] = await this.db.query<{ count: number }>(`SELECT count(*)::int AS count FROM "RecordingSummary" s JOIN "Recording" r ON r.id=s."recordingId" JOIN "Meeting" m ON m.id=r."meetingId" JOIN "MeetingAiRecap" p ON p."meetingId"=m.id WHERE m."meetingType"='MEETING' AND m."ownerId"=$1 AND m."endedAt">now()-($2::int * interval '1 day') AND p.enabled AND s.status='READY' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`,[owner,days]);
+        const [row] = await this.db.query<{ count: number }>(`SELECT count(DISTINCT m.id)::int AS count FROM "RecordingSummary" s JOIN "Recording" r ON r.id=s."recordingId" JOIN "Meeting" m ON m.id=r."meetingId" JOIN "MeetingAiRecap" p ON p."meetingId"=m.id WHERE m."meetingType"='MEETING' AND m."ownerId"=$1 AND m."endedAt">now()-($2::int * interval '1 day') AND p.enabled AND r."captureKind"=CASE WHEN p.automatic THEN 'AUDIO' ELSE 'VIDEO' END AND s.status='READY' AND r.status='READY' AND (r."expiresAt" IS NULL OR r."expiresAt">now())`,[owner,days]);
         periods[days].readySummaries = row.count;
       }
     } catch { readySummaries = null; periods = undefined; }
@@ -43,7 +43,7 @@ export class DashboardController {
       metrics: { completedMeetings, readySummaries, recordingBytes, upcomingMeetings }, periods,
       availability: {
         meetings: connected ? 'Meetings are stored securely in your workspace.' : 'Meeting data could not be loaded. The workspace database needs to be available.',
-        recaps: readySummaries !== null ? 'Automatic recaps require a ready recording, host processing consent and configured AI providers.' : 'AI recap data could not be loaded. Check database migrations and availability.',
+        recaps: readySummaries !== null ? 'Meeting audio is processed automatically into a transcript and summary after the meeting ends.' : 'AI recap data could not be loaded. Check database migrations and availability.',
         activity: connected ? 'Completed hosted meetings and their elapsed duration.' : 'Meeting activity could not be loaded.',
       },
     };

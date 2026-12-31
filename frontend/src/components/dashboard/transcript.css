@@ -1,19 +1,90 @@
-.workspace-dialog.transcript-dialog { width: min(820px, calc(100vw - 24px)); }
-.transcript-title { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
-.transcript-status { font-weight: 600; padding-block: 12px; border-bottom: 1px solid #e4e4e7; }
-.transcript-toolbar { display: grid; grid-template-columns: 1fr minmax(140px, 180px); gap: 12px; margin-top: 20px; }
-.transcript-toolbar label, .transcript-setup > label { display: grid; gap: 7px; font-size: 14px; }
-.transcript-dialog input[type=search], .transcript-dialog select { min-width: 0; width: 100%; min-height: 44px; border: 1px solid #d4d4d8; border-radius: 8px; padding: 10px; color: #18181b; background: white; font: inherit; }
-.transcript-dialog :is(input,select,button):focus-visible { outline: 2px solid #3157c8; outline-offset: 3px; }
+.workspace-dialog.transcript-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  padding: 20px 24px 12px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.transcript-dialog[open] { display: flex; flex-direction: column; }
+.transcript-dialog .dialog-heading { flex: none; margin-bottom: 4px; gap: 12px; }
+.transcript-dialog .dialog-heading h2 { font-size: 20px; font-weight: 600; line-height: 1.4; letter-spacing: -.2px; }
+.transcript-meeting-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--ws-border, #e4e4e7); }
+.transcript-meeting-header > div { min-width: 0; }
+.transcript-dialog .transcript-title { margin: 0 0 6px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.transcript-meeting-header time { color: var(--ws-muted, #747582); font-size: 13px; line-height: 1.6; }
+.transcript-status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ws-muted, #747582); flex-shrink: 0; }
+.transcript-status svg { width: 14px; height: 14px; }
+.transcript-status.is-ready { color: #288b73; }
+.transcript-status.is-failed { color: #ab5365; }
+.transcript-status:is(.is-queued, .is-processing) { color: #6958ac; }
+.transcript-scroll-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #d5d5dd transparent; padding: 20px 4px 0; margin-inline: -4px; }
+.transcript-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 160px); gap: 10px; }
+.transcript-toolbar label, .transcript-setup > label { display: grid; min-width: 0; gap: 6px; margin: 0; font-size: 13px; color: #60636d; }
+.transcript-dialog input[type=search], .transcript-dialog select { min-width: 0; width: 100%; min-height: 40px; border: 1px solid #dedee5; border-radius: 20px; padding: 8px 14px; color: var(--ws-ink, #18181b); background: white; font: inherit; }
+.transcript-dialog select { text-overflow: ellipsis; padding-right: 10px; }
+.transcript-dialog :is(input,select,button,summary):focus-visible { outline: 2px solid #8176e2; outline-offset: 3px; }
+.transcript-preview-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; color: var(--ws-muted, #747582); font-size: 13px; }
+.transcript-copy { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 78px; min-height: 36px; padding: 6px 12px; border: 1px solid #dedee5; border-radius: 18px; font-size: 13px; color: #60636d; background: white; cursor: pointer; }
+.transcript-copy:hover { background: #f8f7fc; border-color: #c8c3e4; }
+.transcript-copy svg { width: 15px; height: 15px; }
+.transcript-segments { padding: 0; margin: 0; list-style: none; }
+.transcript-segments li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 8px; padding: 24px 0; border-bottom: 1px solid #eeeef3; }
+.transcript-segments li:first-child { padding-top: 14px; }
+.transcript-segments li:last-child { border-bottom: 0; }
+.transcript-avatar { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #efecff; color: #7968c1; font-size: 12px; font-weight: 500; }
+.transcript-avatar svg { width: 16px; height: 16px; }
+.transcript-segment-meta { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 14px; line-height: 1.35; }
+.transcript-segment-meta strong { font-weight: 500; overflow-wrap: anywhere; }
+.transcript-segment-meta span { font-size: 12px; color: var(--ws-muted, #747582); }
+.transcript-timestamp { font-size: 12px; color: var(--ws-muted, #747582); font-variant-numeric: tabular-nums; align-self: center; white-space: nowrap; }
+button.transcript-timestamp { min-height: 36px; padding-inline: 6px; color: #6958ac; border-radius: 8px; cursor: pointer; }
+button.transcript-timestamp:hover { background: #f3f0ff; }
+.transcript-dialog .transcript-segments p { grid-column: 2 / -1; font-size: 14px; line-height: 1.75; color: #656978; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.transcript-wording-note { grid-column: 2 / -1; font-size: 12px; color: #946620; }
+.transcript-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; margin-top: 4px; min-height: 52px; border-top: 1px solid var(--ws-border, #e4e4e7); }
+.transcript-disclaimer { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ws-muted, #747582); }
+.transcript-disclaimer svg { width: 13px; height: 13px; }
+.transcript-options { position: relative; flex: none; }
+.transcript-options summary { display: flex; width: 40px; height: 40px; align-items: center; justify-content: center; border-radius: 10px; color: var(--ws-muted, #747582); cursor: pointer; list-style: none; }
+.transcript-options summary::-webkit-details-marker { display: none; }
+.transcript-options summary:hover, .transcript-options[open] summary { background: #f3f1fb; color: #6958ac; }
+.transcript-options-menu { position: absolute; z-index: 2; bottom: calc(100% + 6px); right: 0; width: max-content; max-width: calc(100vw - 64px); padding: 6px; background: white; border: 1px solid #e4e4ec; border-radius: 12px; box-shadow: 0 8px 30px rgb(26 32 52 / 12%); }
+.transcript-options-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.transcript-options-menu button:hover { background: #f5f3fc; }
+.transcript-options-menu svg { width: 16px; height: 16px; }
+.transcript-message { padding-block: 16px; color: var(--ws-muted, #747582); line-height: 1.6; }
 .transcript-setup { display: grid; gap: 16px; margin-block: 20px; }
 .transcript-setup .transcript-consent { display: flex; align-items: flex-start; gap: 10px; line-height: 1.6; }
 .transcript-consent input { width: 20px; height: 20px; flex-shrink: 0; margin-top: 2px; }
-.transcript-notice { background: #fff7ed; color: #7c2d12; padding: 12px 16px; border-radius: 8px; line-height: 1.6; }
-.transcript-segments { padding: 0; margin-block: 16px; list-style: none; }
-.transcript-segments li { padding: 16px 0; border-bottom: 1px solid #e4e4e7; }
-.transcript-segment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
-.transcript-segment-meta button { min-height: 44px; font-variant-numeric: tabular-nums; }
-.transcript-segment-meta span { color: #92400e; }
-.transcript-segments p { line-height: 1.75; margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.transcript-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
-@media (max-width: 540px) { .transcript-toolbar { grid-template-columns: 1fr; } .transcript-actions button { flex: 1; } }
+.transcript-dialog .transcript-notice { background: #fff7ed; color: #7c2d12; padding: 12px 16px; border-radius: 8px; line-height: 1.6; margin-bottom: 12px; font-size: 13px; }
+.transcript-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-block: 16px; font-size: 13px; }
+.transcript-speaker-editor { margin-block: 8px 16px; border: 1px solid #e4e4ec; border-radius: 12px; padding: 12px 16px; background: #faf9fe; }
+.transcript-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.transcript-editor-heading h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.transcript-speaker-editor .ws-help { font-size: 13px; line-height: 1.6; }
+.transcript-speaker-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.transcript-speaker-choices label { min-width: 0; display: grid; align-content: start; gap: 6px; margin: 0; font-size: 13px; }
+.transcript-speaker-choices select { border-radius: 10px; }
+.transcript-voice-example { color: var(--ws-muted, #747582); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transcript-empty { text-align: center; padding: 32px 8px; font-size: 14px; color: var(--ws-muted, #747582); }
+.transcript-empty button { min-height: 44px; margin-top: 8px; }
+@media (max-width: 540px) {
+  .workspace-dialog.transcript-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px); padding: 12px 16px 8px; border-radius: 16px; }
+  .transcript-dialog .dialog-heading h2 { font-size: 18px; }
+  .transcript-meeting-header { gap: 10px; padding-bottom: 16px; }
+  .transcript-meeting-header time, .transcript-status { font-size: 12px; }
+  .transcript-toolbar { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .transcript-dialog input[type=search], .transcript-dialog select { min-height: 44px; font-size: 16px; }
+  .transcript-copy, button.transcript-timestamp { min-height: 44px; }
+  .transcript-segments li { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 8px; padding-block: 20px; }
+  .transcript-avatar { width: 30px; height: 30px; font-size: 11px; }
+  .transcript-speaker-choices { grid-template-columns: minmax(0, 1fr); }
+  .transcript-actions button { flex: 1; }
+  .transcript-options summary { width: 44px; height: 44px; }
+}
+@media (max-height: 460px) {
+  .workspace-dialog.transcript-dialog { max-height: calc(100dvh - 16px); padding-block: 8px; }
+  .transcript-meeting-header { padding-bottom: 8px; }
+  .transcript-scroll-body { padding-top: 12px; }
+  .transcript-footer { padding-top: 4px; min-height: 44px; }
+}

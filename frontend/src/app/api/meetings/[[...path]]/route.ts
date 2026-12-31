@@ -14,6 +14,8 @@ async function proxy(request: Request, context: Context) {
   const isCreate = request.method === 'POST' && path.length === 0;
   const isStatus = request.method === 'GET' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'status';
   const isJoin = request.method === 'POST' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'join';
+  const isConnected = request.method === 'POST' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'connected';
+  const isMicrophoneActivity = request.method === 'POST' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'microphone-activity';
   const isGuest = request.method === 'POST' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'guest';
   const isUnlock = request.method === 'POST' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'unlock';
   const isWaiting = request.method === 'GET' && path.length === 2 && idPattern.test(path[0]) && path[1] === 'waiting';
@@ -27,7 +29,7 @@ async function proxy(request: Request, context: Context) {
     (path.length === 3 && ['assets','laser','moderate'].includes(path[2]) && request.method === 'POST') ||
     (path.length === 4 && path[2] === 'assets' && /^[a-f0-9]{64}$/.test(path[3]) && request.method === 'GET'));
 
-  const allowed = isList || isCreate || isStatus || isJoin || isGuest || isUnlock || isWaiting || isDecide || isEnd || isCancel || isRecordNotice || isRecording || isCollaboration;
+  const allowed = isMicrophoneActivity || isConnected || isList || isCreate || isStatus || isJoin || isGuest || isUnlock || isWaiting || isDecide || isEnd || isCancel || isRecordNotice || isRecording || isCollaboration;
   if (!allowed) return Response.json({ message: 'Not found.' }, { status: 404, headers });
 
   // Cookie-based mutations must originate from this app
@@ -36,7 +38,7 @@ async function proxy(request: Request, context: Context) {
   }
 
   // Certain routes require sign-in
-  if ((isCreate || isList || isWaiting || isDecide || isEnd || isRecordNotice || isRecording) && !session.userId) {
+  if ((isConnected || isCreate || isList || isWaiting || isDecide || isEnd || isRecordNotice || isRecording) && !session.userId) {
     return Response.json({ message: 'Sign in to access meeting controls.' }, { status: 401, headers });
   }
 

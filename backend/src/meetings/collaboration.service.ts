@@ -23,7 +23,15 @@ export class CollaborationService {
     if (!meeting) throw new NotFoundException('Meeting content is unavailable.');
     if (!principal) throw new ForbiddenException('Join this meeting to access its content.');
     const { rows: members } = await client.query<{ joinedAt: Date | null; removedAt: Date | null; leftAt: Date | null; displayName: string }>('SELECT * FROM "MeetingParticipant" WHERE "meetingId"=$1 AND "userId"=$2', [id, principal.id]);
-    const member = members[0]; const host = meeting.ownerId === principal.id;
+    let member = members[0]; const host = meeting.ownerId === principal.id;
+    // A delayed/missing webhook must not lock a connected attendee out of chat
+    // and the board. Verify presence with LiveKit, never with a client claim.
+    if (!host && member && !member.removedAt && (!member.joinedAt || member.leftAt) && !meeting.endedAt && !meeting.cancelledAt) {
+      const connected = await this.rooms.participant(meeting.roomName, principal.id);
+      if (connected?.identity === principal.id && connected.sid) {
+        member = (await client.query<typeof member>(`UPDATE "MeetingParticipant" SET "joinedAt"=COALESCE("joinedAt",now()),"leftAt"=NULL,"participantSid"=$3,"reservedUntil"=NULL WHERE "meetingId"=$1 AND "userId"=$2 AND "removedAt" IS NULL RETURNING *`, [id, principal.id, connected.sid])).rows[0];
+      }
+    }
     if (member?.removedAt || (!host && !member?.joinedAt)) throw new ForbiddenException('Meeting content is unavailable.');
     if (write && (meeting.endedAt || meeting.cancelledAt || (!host && member?.leftAt))) throw new ForbiddenException('Join an active meeting to make changes.');
     if (!write && meeting.endedAt && !host && meeting.recapAudience !== 'JOINED') throw new ForbiddenException('The host has not shared these notes.');
@@ -38,9 +46,12 @@ export class CollaborationService {
       const access = await this.access(client, id, principal, false);
       const snapshot = await this.snapshot(client, id);
       const assetIds = (await client.query<{ id: string }>('SELECT id FROM "MeetingBoardAsset" WHERE "meetingId"=$1', [id])).rows.map(row => row.id);
+      const captures = (await client.query<{ captureKind: string; status: string }>(`SELECT DISTINCT ON ("captureKind") "captureKind",status FROM "Recording" WHERE "meetingId"=$1 ORDER BY "captureKind","createdAt" DESC`,[id])).rows;
       const now = Date.now();
       for (const [key, laser] of this.lasers) if (laser.until < now) this.lasers.delete(key);
       return { version: snapshot.version, state: String(snapshot.version) === since ? undefined : snapshot.state,
+        videoRecording: captures.some(row => row.captureKind === 'VIDEO' && row.status === 'RECORDING'),
+        audioStatus: captures.find(row => row.captureKind === 'AUDIO')?.status ?? 'STARTING',
         hostId: access.meeting.ownerId, isHost: access.host, readOnly: !!(access.meeting.endedAt || access.meeting.cancelledAt), assetIds,
         canDraw: !access.meeting.endedAt && !access.meeting.cancelledAt && canDraw(snapshot.state, principal!.id, access.host),
         lasers: [...this.lasers.entries()].filter(([key]) => key.startsWith(id + ':')).map(([, value]) => value) };

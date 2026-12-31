@@ -48,7 +48,7 @@ export function useLocalRecording(room:Room|null|undefined,title:string,host:boo
 }
 export function LocalRecordingActions({control}:{control:ReturnType<typeof useLocalRecording>}) {
   return <div className="recording-controls local-recording-controls"><strong>Local recording</strong>
-    <p>Capture the selected tab or window and available meeting audio. Hidden video tiles are not captured. No cloud upload.</p>
+    <p>Capture the selected tab or window and available meeting audio. Hidden video tiles are not captured. This stays in your browser and does not create an automatic AI recap.</p>
     <span role="status">{control.state==='recording'?`Recording locally · ${Math.floor(control.seconds/60)}:${String(control.seconds%60).padStart(2,'0')}`:control.state==='saved'?'Saved in this browser':control.state==='idle'?'Ready to record locally':control.state}</span>
     {control.active?<button disabled={control.state!=='recording'} onClick={()=>void control.stop()}>Stop local recording</button>:control.state!=='recovery'&&<button onClick={()=>void control.start()}>Start local recording</button>}
     {['saved','interrupted','recovery'].includes(control.state)&&<button onClick={()=>void control.download()}>{control.emergency?'Download recovery file':'Download local recording'}</button>}

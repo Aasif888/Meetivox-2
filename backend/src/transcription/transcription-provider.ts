@@ -8,6 +8,8 @@ export class TranscriptionFailure extends Error {
 }
 export function transcriptionMessage(code: string | null) {
   const messages: Record<string, string> = {
+    VAD_UNAVAILABLE: 'The local audio check could not run. The workspace owner needs to check the speech detector and FFmpeg installation.',
+    INCOMPLETE_CAPTURE: 'Some audio is missing. We could not reliably prepare a recap for this meeting.',
     PROVIDER_AUTH: 'The transcription provider rejected its credentials. The workspace owner needs to check the Deepgram key and permissions.',
     PROVIDER_LIMIT: 'The transcription provider is rate-limited or has insufficient quota. Check the provider account before retrying.',
     PROVIDER_RATE_LIMIT: 'Deepgram is rate-limited. Temporary failures retry automatically, up to three attempts.',

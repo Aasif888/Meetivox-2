@@ -30,7 +30,14 @@ async function bootstrap() {
   });
   app.enableShutdownHooks();
   // Local development only. Authentication does not initialize a database.
-  await app.listen(port, process.env.HOST || '127.0.0.1');
+  try {
+    await app.listen(port, process.env.HOST || '127.0.0.1');
+  } catch (error) {
+    // A failed second launch must not leave its background workers or database
+    // pool running alongside the API that already owns the port.
+    await app.close();
+    throw error;
+  }
 }
 
 void bootstrap().catch(() => {

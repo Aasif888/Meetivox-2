@@ -26,6 +26,7 @@ import { CollaborationService } from './meetings/collaboration.service';
 import { TranscriptionController } from './transcription/transcription.controller';
 import { TranscriptionService } from './transcription/transcription.service';
 import { TranscriptionProvider } from './transcription/transcription-provider';
+import { LocalSpeechDetector } from './transcription/local-speech-detector';
 import { RecapsService } from './recaps/recaps.service';
 import { SummaryProvider } from './recaps/summary-provider';
 import { MeetingRecapsController, WebinarRecapsController, PublicSummaryController } from './recaps/recaps.controller';
@@ -44,6 +45,7 @@ import { MeetingRecapsController, WebinarRecapsController, PublicSummaryControll
     CollaborationService,
     TranscriptionService,
     TranscriptionProvider,
+    LocalSpeechDetector,
     RecapsService,
     SummaryProvider,
     { provide: APP_GUARD, useClass: ClerkAuthGuard },
