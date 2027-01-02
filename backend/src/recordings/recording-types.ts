@@ -12,7 +12,7 @@ export const recordingSelect = `SELECT r.*, m.title, m."roomName", m."recapAudie
 // Participant membership is written only by the trusted meeting admission flow.
 // An invitation alone never grants access to a recording.
 export const recordingAccess = `(r."ownerId" = $1 OR (m."recapAudience" = 'JOINED' AND m."endedAt" IS NOT NULL
-  AND EXISTS (SELECT 1 FROM "MeetingParticipant" p WHERE p."meetingId" = m.id AND p."userId" = $1 AND p."joinedAt" IS NOT NULL)))`;
+  AND EXISTS (SELECT 1 FROM "MeetingParticipant" p WHERE p."meetingId" = m.id AND p."userId" = $1 AND p."joinedAt" IS NOT NULL AND p."removedAt" IS NULL)))`;
 export function recordingError(code: string | null) {
   const errors: Record<string, string> = {
     CAPTURE_SETUP_FAILED: 'Meeting audio could not start. The workspace owner needs to check the recording service and storage.',
@@ -28,7 +28,7 @@ export function recordingError(code: string | null) {
 export function recordingDto(row: RecordingRow, userId: string) {
   const expired = row.expiresAt && row.expiresAt.getTime() <= Date.now();
   return { id: row.id, meetingId: row.meetingId, title: row.title, owner: row.ownerId === userId, captureKind: row.captureKind, automaticRecap: row.automaticRecap,
-    meetingActive: !row.endedAt,
+    meetingActive: !row.endedAt, recapAudience: row.recapAudience, allowDownloads: row.allowDownloads,
     status: expired && row.status === 'READY' ? 'EXPIRED' : row.status,
     sizeBytes: Number(row.sizeBytes), durationSeconds: row.durationSeconds, createdAt: row.createdAt,
     expiresAt: row.expiresAt, partialCapture: row.partialCapture,

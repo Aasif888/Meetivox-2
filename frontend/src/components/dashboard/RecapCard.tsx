@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, FileText, MoreVertical, Presentation, Trash2 } from 'lucide-react';
+import { ChevronDown, FileText, MoreVertical, Presentation, Share2, Trash2 } from 'lucide-react';
 import type { Recording } from '@/lib/recordings-api';
 import { AiRecapView, RecapStatus, recapPresentation, useAiRecap } from './AiRecapPanel';
 
@@ -11,8 +11,8 @@ function meetingDate(value: string) {
   return `${date.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'})} · ${date.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'})}`;
 }
 
-export function RecapCard({ item, busy, canDelete, onTranscript, onDelete }: {
-  item: Recording; busy: boolean; canDelete: boolean; onTranscript: () => void; onDelete: () => void;
+export function RecapCard({ item, busy, canDelete, onTranscript, onDelete, onShare }: {
+  item: Recording; busy: boolean; canDelete: boolean; onTranscript: () => void; onDelete: () => void; onShare: () => void;
 }) {
   const recap = useAiRecap({meetingId:item.meetingId});
   const status = recapPresentation(recap.data, recap.error, item.status);
@@ -25,7 +25,13 @@ export function RecapCard({ item, busy, canDelete, onTranscript, onDelete }: {
     const outside = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(false); };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); setMenu(false); menuButton.current?.focus(); }
-      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus(); }
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next]?.focus();
+      }
     };
     document.addEventListener('pointerdown', outside); menuRef.current?.addEventListener('keydown', key);
     const element = menuRef.current;
@@ -42,10 +48,10 @@ export function RecapCard({ item, busy, canDelete, onTranscript, onDelete }: {
   return <article className={`recap-card ${open ? 'is-expanded' : ''}`} aria-labelledby={titleId}>
     <header className="recap-card-heading">
       <span className="recap-card-icon" aria-hidden="true"><FileText size={20} /></span>
-      <div className="recap-card-identity"><h3 id={titleId}>{item.title}</h3><p><time dateTime={item.createdAt}>{meetingDate(item.createdAt)}</time><span aria-hidden="true"> · </span>{item.owner ? 'Hosted by you' : 'Shared by the host'}</p></div>
-      <div className="recap-card-state"><RecapStatus status={status} />{canDelete && <div className="recap-more" ref={menuRef} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setMenu(false); }}>
+      <div className="recap-card-identity"><h3 id={titleId}>{item.title}</h3><p><time dateTime={item.createdAt}>{meetingDate(item.createdAt)}</time><span aria-hidden="true"> · </span>{item.owner ? `Hosted by you · ${item.recapAudience === 'JOINED' ? 'Shared with participants' : 'Only you'}` : 'Shared by the host'}</p></div>
+      <div className="recap-card-state"><RecapStatus status={status} />{item.owner && <div className="recap-more" ref={menuRef} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setMenu(false); }}>
         <button type="button" className="recap-more-button" ref={menuButton} aria-label={`More options for ${item.title}`} aria-haspopup="menu" aria-expanded={menu} disabled={busy} onClick={() => setMenu(value => !value)}><MoreVertical size={18} /></button>
-        {menu && <div className="recap-more-menu" role="menu" aria-label="Recap options"><button type="button" role="menuitem" onClick={() => { menuButton.current?.focus(); setMenu(false); onDelete(); }}><Trash2 size={16} />{item.status === 'DELETING' ? 'Retry deletion' : 'Delete meeting notes'}</button></div>}
+        {menu && <div className="recap-more-menu" role="menu" aria-label="Recap options"><button type="button" role="menuitem" onClick={() => { menuButton.current?.focus(); setMenu(false); onShare(); }}><Share2 size={16} />Sharing</button>{canDelete && <button type="button" className="is-danger" role="menuitem" onClick={() => { menuButton.current?.focus(); setMenu(false); onDelete(); }}><Trash2 size={16} />{item.status === 'DELETING' ? 'Retry deletion' : 'Delete meeting notes'}</button>}</div>}
       </div>}</div>
     </header>
     <p className="recap-card-preview">{preview}</p>

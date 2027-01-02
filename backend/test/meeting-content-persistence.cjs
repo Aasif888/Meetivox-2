@@ -129,10 +129,13 @@ async function main() {
     assert.equal((await recordings.list(principal.id,'20',undefined,'all','recaps')).items[0].id,fixture.audioId);
     const attendee = {id:'persistence-fixture-attendee',name:'Test attendee',guest:false};
     await db.query('INSERT INTO "MeetingParticipant" ("meetingId","userId","joinedAt") VALUES($1,$2,now())',[fixture.id,attendee.id]);
+    assert.equal((await recordings.sharing(fixture.id,principal.id)).recapAudience,'JOINED', 'new meetings share saved content with joined participants by default');
+    assert.equal((await transcription.get(fixture.audioId,attendee.id)).text,text);
+    await recordings.sharing(fixture.id,principal.id,{recapAudience:'HOST',allowDownloads:false});
     await assert.rejects(collaboration.read(fixture.id,attendee),error=>error.status===403);
     await assert.rejects(transcription.get(fixture.audioId,attendee.id),error=>error.status===404);
     await assert.rejects(recaps.get(fixture.id,attendee.id),error=>error.status===404);
-    await db.query('UPDATE "Meeting" SET "recapAudience"=\'JOINED\' WHERE id=$1',[fixture.id]);
+    await recordings.sharing(fixture.id,principal.id,{recapAudience:'JOINED',allowDownloads:false});
     assert.deepEqual((await collaboration.read(fixture.id,attendee)).state,fixture.state);
     assert.equal((await transcription.get(fixture.audioId,attendee.id)).text,text);
     assert.deepEqual((await recaps.get(fixture.id,attendee.id)).content,summary);

@@ -96,10 +96,11 @@ export function useAiRecap({ meetingId, webinarId }: { meetingId?: string; webin
 export function AiRecapView({ recap, recordingStatus, webinarId, onPlay }: { recap: ReturnType<typeof useAiRecap>; recordingStatus?: string; webinarId?: string; onPlay?: (seconds:number)=>void }) {
   const { data, error, busy, consent, setConsent, language, setLanguage, refresh, update } = recap;
   const status = recapPresentation(data, error, recordingStatus);
+  const description = webinarId ? status.description.replace(/\bmeeting\b/gi, word => word === 'Meeting' ? 'Webinar' : 'webinar') : status.description;
   return <section className="ai-recap-panel" aria-label="AI recap">
     <SummaryHeading />
     {error && <div className="ai-recap-notice" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={refresh}>Try again</button></div>}
-    {status.kind !== 'ready' && !error && <div className="ai-recap-state"><RecapStatus status={status} /><p>{status.description}</p>{status.kind === 'processing' && <p className="ai-recap-help">You can leave this page while we finish.</p>}</div>}
+    {status.kind !== 'ready' && !error && <div className="ai-recap-state"><RecapStatus status={status} /><p>{description}</p>{status.kind === 'processing' && <p className="ai-recap-help">You can leave this page while we finish.</p>}</div>}
     {data && <>
       {data.partialCapture && <p className="ai-recap-notice">Some meeting audio is missing, so this recap may be incomplete.</p>}
       {data.content && <SummaryContentView content={data.content} onPlay={onPlay} />}

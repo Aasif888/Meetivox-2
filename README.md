@@ -198,6 +198,10 @@ Whiteboard **Saved** means the database transaction succeeded. Ended-meeting boa
 
 Meeting audio for automatic notes is independent of optional video clips. Stopping or deleting a video does not remove independent meeting notes. Deleting meeting notes removes their source audio, transcript and summary while preserving those video clips. Legacy video-derived recaps still depend on their source video. Existing access, expiry and deletion policies apply to stored content.
 
+**Sharing and updates:** new meetings default to **Participants who joined**, so their recap, transcript, whiteboard notes and any cloud videos appear after the meeting ends in the accounts of participants who joined while signed in and were not removed. Hosts can choose **Only me** during creation or change access through **AI Recap → More options → Sharing** / **Recordings → Sharing**. Existing meetings keep their saved sharing settings; use these controls to share an older private meeting. Guests are not linked to accounts created later. Video/transcript downloads require the host's separate permission. Switching back to **Only me** revokes future access; already downloaded files cannot be recalled. Video still requires the host to start cloud recording. Local recordings never sync to another account—download and send those files separately.
+
+Recap and cloud recording lists check for updates every 10 seconds while visible, including when empty, and refresh on focus or reconnection. Analytics refreshes every 30 seconds: AI summaries include accessible shared recaps, meeting activity counts hosted meetings, and storage counts only owned cloud files. Refreshes do not enqueue AI jobs or repeat transcription. No realtime subscription or additional database migration is required for these updates.
+
 Transcript names come from saved meeting profiles populated by the signed-in account; guests keep their chosen guest name. An ended meeting with exactly one joined participant and one detected voice uses that name automatically. For group recordings, the host can open **Transcript → Transcript options → Identify speakers** to match voices to joined participants. Assignments persist and appear in search, filters, Copy and TXT/SRT downloads. Shared viewers cannot edit names or read private account identifiers, and exports follow the host's download permission.
 
 The current audio source is a mixed LiveKit room recording. Fully automatic attribution of group speech to accounts is not implemented: voice numbers are not participant IDs or join order. Separate participant-linked capture would be needed for that flow. Unmatched voices retain numbered labels rather than guessed names.
@@ -233,9 +237,12 @@ node test/meeting-errors.cjs
 node test/recording-client.cjs
 node test/summary-format.cjs
 node test/webinar-links.cjs
+node test/webinar-room.cjs
 ```
 
 From `frontend/`, run `node test/links.cjs` to check invitation URLs, sign-in return destinations, public-domain selection and webinar calendar links. These link tests do not send emails, join meetings or call external services.
+
+Run `node test/visible-polling.cjs` and `node test/recording-sharing-proxy.cjs` from `frontend/` to check automatic refresh, hidden-tab cleanup, overlapping requests, session forwarding and request-origin restrictions without external services.
 
 Local speech detection uses the real bundled VAD model with synthetic audio and requires FFmpeg and FFprobe in `PATH` (or `FFMPEG_PATH` and `FFPROBE_PATH`):
 
@@ -254,12 +261,18 @@ node test/database-concurrency.cjs
 node test/recording-io-concurrency.cjs
 ```
 
-Persistence and speaker-identity tests create their own disk-backed databases. Install `@electric-sql/pglite` in a separate test runtime and set `PGLITE_TEST_MODULE` to that package's directory before running:
+Persistence, speaker-identity, recording-sharing and webinar-engagement tests create their own disk-backed or in-memory databases. Install `@electric-sql/pglite` in a separate test runtime and set `PGLITE_TEST_MODULE` to that package's directory before running:
 
 ```sh
 node test/meeting-content-persistence.cjs
 node test/transcript-speakers.cjs
+node test/recording-sharing.cjs
+node test/webinar-engagement.cjs
 ```
+
+The sharing test uses its own in-memory PGlite database and exercises joined-participant access, private meetings, removed participants, downloads, analytics and revocation through the actual backend services.
+
+`webinar-engagement.cjs` uses two named attendee sessions to check shared messages, question votes and answer status, private poll totals, host permissions, revocation, duplicate submissions and refresh notifications. `webinar-room.cjs` verifies the actual LiveKit token grants and room-wide notification call without contacting a media server. From `frontend/`, run `node test/webinar-sync.cjs` for coalesced real-time refresh, request limits, fallback refresh and cleanup after leaving a webinar panel.
 
 Do not point these tests at production or shared meeting data. A PGlite socket fixture must use one connection (`DATABASE_POOL_MAX=1` and server `maxConnections: 1`) and one process at a time; it is not a substitute for a multi-session PostgreSQL server.
 

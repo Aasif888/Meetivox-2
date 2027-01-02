@@ -85,7 +85,7 @@ export class WebinarsService implements OnModuleInit, OnModuleDestroy {
         status: string;
     }>(`SELECT status FROM "Recording" WHERE "meetingId"=$1`, [w.meetingId]); return { ...publicDetails(w), recordingStatus: r?.status ?? null }; }
     async register(value: string, input: unknown, ip: string) {
-        const v = fields(input, ['email', 'displayName', 'website']), email = text(v.email, 254, true)!, name = text(v.displayName, 120) || '';
+        const v = fields(input, ['email', 'displayName', 'website']), email = text(v.email, 254, true)!, name = text(v.displayName, 120, true)!;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
             throw new BadRequestException('Enter a valid email address.');
         const normalized = email.toLowerCase();
@@ -132,7 +132,7 @@ export class WebinarsService implements OnModuleInit, OnModuleDestroy {
         }
         await this.rooms.metadata(name, { recordingNotice: true, recordingEnabled: w.recordingEnabled, hostAbsent: false });
         this.metric('started', id);
-        return { ...await this.rooms.token(name, 'host:' + owner, true), webinar: publicDetails({ ...w, status: 'LIVE' }) };
+        return { ...await this.rooms.token(name, 'host:' + owner, true, w.hostName), webinar: publicDetails({ ...w, status: 'LIVE' }) };
     }
     async join(value: string, input: unknown) {
         const v = fields(input, ['token']), token = String(v.token || ''), regId = tokenRegistration(token);

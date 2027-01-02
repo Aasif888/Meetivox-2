@@ -18,7 +18,8 @@ async function proxy(request: Request, context: Context) {
   const transcript = ['GET', 'POST'].includes(request.method) && path.length === 2 && idPattern.test(path[0]) && path[1] === 'transcript';
   const speakers = request.method === 'POST' && path.length === 3 && idPattern.test(path[0]) && path[1] === 'transcript' && path[2] === 'speakers';
   const recap = ['GET', 'POST'].includes(request.method) && path.length === 3 && path[0] === 'meetings' && idPattern.test(path[1]) && path[2] === 'recap';
-  if (!list && !link && !start && !remove && !transcript && !speakers && !recap) return Response.json({ message: 'Not found.' }, { status: 404, headers });
+  const sharing = ['GET', 'POST'].includes(request.method) && path.length === 3 && path[0] === 'meetings' && idPattern.test(path[1]) && path[2] === 'sharing';
+  if (!list && !link && !start && !remove && !transcript && !speakers && !recap && !sharing) return Response.json({ message: 'Not found.' }, { status: 404, headers });
   // Cookie-based mutations must originate from this app. Bearer identity is
   // still verified by Clerk and again by the backend.
   if (request.method !== 'GET' && request.headers.get('origin') !== new URL(request.url).origin) {
@@ -27,7 +28,7 @@ async function proxy(request: Request, context: Context) {
     const token = await session.getToken();
     if (!token) return Response.json({ message: 'Your session has expired.' }, { status: 401, headers });
     let body: string | undefined;
-    if ((recap || start || speakers) && request.method === 'POST') {
+    if ((recap || start || speakers || sharing) && request.method === 'POST') {
       const raw = await request.text();
       if (raw.length > 1024) return Response.json({ message: 'Request is too large.' }, { status: 413, headers });
       try { body = JSON.stringify(JSON.parse(raw)); } catch { return Response.json({ message: 'Invalid request.' }, { status: 400, headers }); }

@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 
 /** An overlay anchored to its toolbar button; never participates in room layout. */
-export function MeetingOptionsMenu({ anchor, open, onClose, children }: {
-  anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode;
+export function MeetingOptionsMenu({ anchor, open, onClose, children, id = 'meeting-options-menu', label = 'Meeting options' }: {
+  anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode; id?: string; label?: string;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
@@ -89,7 +89,7 @@ export function MeetingOptionsMenu({ anchor, open, onClose, children }: {
   }, [open, present, anchor]);
 
   if (!present || !anchor) return null;
-  return createPortal(<div ref={menuRef} id="meeting-options-menu" className="meeting-popover meeting-options-menu" role="menu" aria-label="Meeting options" aria-hidden={!open} inert={!open} data-state={open ? 'open' : 'closed'} style={{ visibility: 'hidden' }}
+  return createPortal(<div ref={menuRef} id={id} className="meeting-popover meeting-options-menu" role="menu" aria-label={label} aria-hidden={!open} inert={!open} data-state={open ? 'open' : 'closed'} style={{ visibility: 'hidden' }}
     onClick={event => { if ((event.target as Element).closest('button[role="menuitem"]:not(:disabled)')) close.current(); }}
     onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node) && event.relatedTarget !== anchor) close.current(); }}>
     {children}

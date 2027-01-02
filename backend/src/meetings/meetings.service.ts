@@ -56,6 +56,7 @@ export class MeetingsService {
     const timezone = typeof input.timezone === 'string' ? input.timezone : 'UTC';
     try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { throw new BadRequestException('Choose a valid timezone.'); }
     for (const key of ['allowGuests', 'waitingRoom', 'joinBeforeHost', 'recordingEnabled', 'allowDownloads']) if (input[key] !== undefined && typeof input[key] !== 'boolean') throw new BadRequestException('Invalid meeting preference.');
+    if (input.recapAudience !== undefined && input.recapAudience !== 'HOST' && input.recapAudience !== 'JOINED') throw new BadRequestException('Choose who can access the recap and cloud recordings.');
     const waitingRoom = input.waitingRoom !== false;
     if (waitingRoom && input.joinBeforeHost === true) throw new BadRequestException('Host approval requires the host to be present.');
     if (input.passcode && (typeof input.passcode !== 'string' || input.passcode.length < 4 || input.passcode.length > 64)) throw new BadRequestException('Use a passcode of 4–64 characters.');
@@ -67,7 +68,7 @@ export class MeetingsService {
       [id, principal.id, input.title.trim(), `meetivox-${id}`, name, input.creationKey, scheduled, timezone, duration,
         new Date((scheduled?.getTime() ?? Date.now()) + (scheduled ? duration * 60000 + 2 * 3600000 : 86400000)),
         input.allowGuests ? 'ANYONE' : 'SIGNED_IN', waitingRoom, input.joinBeforeHost === true, passcodeHash,
-        input.recordingEnabled === true, input.recapAudience === 'JOINED' ? 'JOINED' : 'HOST', input.allowDownloads === true]);
+        input.recordingEnabled === true, input.recapAudience === 'HOST' ? 'HOST' : 'JOINED', input.allowDownloads === true]);
     if (!meeting) throw new NotFoundException('Meeting not found.');
     await this.db.query(`INSERT INTO "MeetingAiRecap" ("meetingId",enabled,automatic,"requestedBy") VALUES($1,true,true,$2) ON CONFLICT DO NOTHING`,[meeting.id,principal.id]);
     return publicMeeting(meeting, { ...principal, name });

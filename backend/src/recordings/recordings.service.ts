@@ -80,6 +80,26 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
     if (!row) throw new NotFoundException('Recording not found or not shared with you.');
     return row;
   }
+  async sharing(meetingId: string, userId: string, input?: unknown) {
+    requireUuid(meetingId);
+    if (input !== undefined && (!input || typeof input !== 'object' || Array.isArray(input)
+      || Object.keys(input).some(key => !['recapAudience', 'allowDownloads'].includes(key))
+      || !['HOST', 'JOINED'].includes((input as { recapAudience: string }).recapAudience)
+      || typeof (input as { allowDownloads: unknown }).allowDownloads !== 'boolean')) {
+      throw new BadRequestException('Choose who can access this meeting and whether video and transcript downloads are allowed.');
+    }
+    return this.db.transaction(async client => {
+      // The same meeting lock is used by participant removal and board access.
+      const { rows } = await client.query<{ recapAudience: 'HOST' | 'JOINED'; allowDownloads: boolean }>(
+        `SELECT "recapAudience","allowDownloads" FROM "Meeting" WHERE id=$1 AND "ownerId"=$2 AND "meetingType"='MEETING' FOR UPDATE`, [meetingId, userId]);
+      if (!rows[0]) throw new NotFoundException('Meeting not found or you are not its host.');
+      if (input === undefined) return rows[0];
+      const settings = input as { recapAudience: 'HOST' | 'JOINED'; allowDownloads: boolean };
+      await client.query(`UPDATE "Meeting" SET "recapAudience"=$3,"allowDownloads"=$4 WHERE id=$1 AND "ownerId"=$2 AND "meetingType"='MEETING'`,
+        [meetingId, userId, settings.recapAudience, settings.allowDownloads]);
+      return settings;
+    });
+  }
   async link(id: string, userId: string, download: boolean) {
     const row = await this.accessible(id, userId);
     if (row.captureKind === 'AUDIO') throw new NotFoundException('This audio is used for meeting notes. Open its transcript or summary.');

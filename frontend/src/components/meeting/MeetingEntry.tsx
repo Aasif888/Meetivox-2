@@ -3,20 +3,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth, useClerk, useUser, UserButton } from '@clerk/nextjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, Mic, MicOff, Settings2, ArrowLeft, Circle, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Circle, ChevronDown } from 'lucide-react';
 import type { Room } from 'livekit-client';
 import { entryMessages, MeetingDetails, MeetingEntryData, meetingPath, meetingRequest, validMeetingId } from '@/lib/meeting-api';
 import { usePreviewMedia } from './usePreviewMedia';
-import { DeviceSettings } from './DeviceSettings';
+import { PrejoinPreview } from './PrejoinPreview';
 import { LiveMeeting } from './LiveMeeting';
 
 export function MeetingEntry({ meetingId }: { meetingId: string }) {
   const router = useRouter();
   const { isLoaded, userId } = useAuth(); const { user } = useUser(); const clerk = useClerk();
-  const media = usePreviewMedia(); const preview = useRef<HTMLVideoElement>(null);
+  const media = usePreviewMedia();
   const [data, setData] = useState<MeetingEntryData | null>(null); const [error, setError] = useState('');
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const lock = useRef(false);
-  const [settings, setSettings] = useState(false); const [name, setName] = useState(''); const [passcode, setPasscode] = useState('');
+  const [name, setName] = useState(''); const [passcode, setPasscode] = useState('');
   const [room, setRoom] = useState<Room | null>(null); const activeRoom = useRef<Room | null>(null);
   const [joinedMeeting, setJoinedMeeting] = useState<MeetingDetails | null>(null);
   const [exit, setExit] = useState<'left' | 'ended' | 'removed' | 'disconnected' | null>(null); const mounted = useRef(true);
@@ -38,7 +38,6 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
     const timer = setInterval(poll, 5000); document.addEventListener('visibilitychange', poll);
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
   }, [data?.state, room, exit, refresh]);
-  useEffect(() => { const video = preview.current; if (video) video.srcObject = media.tracks.video ? new MediaStream([media.tracks.video]) : null; return () => { if (video) video.srcObject = null; }; }, [media.tracks.video, room, exit]);
   const onExit = useCallback((ended: boolean, reason?: 'removed' | 'disconnected') => { void activeRoom.current?.disconnect(); activeRoom.current = null; setRoom(null); setExit(ended ? 'ended' : reason || 'left'); }, []);
   async function run(action: () => Promise<void>) { if (lock.current) return; lock.current = true; setBusy(true); setError(''); try { await action(); } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Please try again.'); } finally { lock.current = false; if (mounted.current) setBusy(false); } }
   async function join() {
@@ -81,32 +80,7 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
     {room && joinedMeeting ? <LiveMeeting room={room} meeting={joinedMeeting} preferences={media.preferences} onExit={onExit} onLeavePage={() => router.replace(backPath)} /> : exit ? <main className="meeting-exit"><h1>{exit === 'ended' ? 'This meeting has ended.' : exit === 'removed' ? 'You were removed from this meeting.' : exit === 'disconnected' ? 'You disconnected from the meeting.' : 'You left the meeting.'}</h1><p>Your camera and microphone are off.</p>{(exit === 'left' || exit === 'disconnected') && <button className="ws-button" onClick={() => { setExit(null); setLoading(true); void refresh(); }}>Return to Pre-Join</button>}<Link className="ws-button secondary" href={backPath} replace>{userId ? 'Back to dashboard' : 'Back to Meetivox'}</Link>{userId && <Link href="/recaps">View available recordings and recaps</Link>}</main> : <main className="prejoin-main">
       <div className="prejoin-intro"><h1>Ready to join?</h1><p>Check your camera and microphone before joining.</p></div>
       <div className="prejoin-columns">
-        <section className="preview-column" aria-label="Camera and microphone preview">
-          <div className="camera-preview">
-            {/* Mount only after camera access; empty SSR videos attract extension controls before hydration. */}
-            {media.tracks.video && <video ref={preview} autoPlay playsInline muted className={media.preferences.mirror ? 'mirrored' : ''} />}
-            {!media.tracks.video && <div className="camera-off"><span aria-hidden="true">{initials}</span><p>{media.busy.video ? 'Opening camera…' : 'Camera is off'}</p></div>}
-            <span className="preview-label">Only you can see this preview</span>
-          </div>
-          <div className="preview-controls">
-            <button className="device-toggle" data-state={media.errors.audio ? 'error' : media.tracks.audio ? 'on' : 'off'}
-              disabled={media.busy.audio || busy} aria-pressed={!!media.tracks.audio}
-              aria-label={media.tracks.audio ? 'Mute microphone' : 'Enable microphone'} aria-describedby={media.errors.audio ? 'preview-audio-error' : undefined}
-              onClick={() => { if (media.tracks.audio) media.stop('audio'); else { media.updatePreferences({ computerAudio: true }); void media.start('audio', { ...media.preferences, computerAudio: true }); } }}>
-              {media.tracks.audio ? <Mic /> : <MicOff />}<span>{media.busy.audio ? 'Opening…' : !media.preferences.computerAudio ? 'Audio off' : media.errors.audio ? 'Check mic' : media.tracks.audio ? 'Mic on' : 'Enable mic'}</span>
-            </button>
-            <button className="device-toggle" data-state={media.errors.video ? 'error' : media.tracks.video ? 'on' : 'off'}
-              disabled={media.busy.video || busy} aria-pressed={!!media.tracks.video}
-              aria-label={media.tracks.video ? 'Turn camera off' : 'Enable camera'} aria-describedby={media.errors.video ? 'preview-video-error' : undefined}
-              onClick={() => media.tracks.video ? media.stop('video') : void media.start('video')}>
-              {media.tracks.video ? <Camera /> : <CameraOff />}<span>{media.busy.video ? 'Opening…' : media.errors.video ? 'Check camera' : media.tracks.video ? 'Camera on' : 'Enable camera'}</span>
-            </button>
-            <button className="device-toggle" disabled={busy} onClick={() => setSettings(true)} aria-haspopup="dialog"><Settings2 /><span>Settings</span></button>
-          </div>
-          {media.tracks.audio && <div className="microphone-meter"><span>Microphone input</span><meter min="0" max="100" value={media.level} aria-label="Microphone input level" /></div>}
-          <p className="preview-help">You can join with your mic and camera off.</p>
-          {(['video', 'audio'] as const).map(kind => media.errors[kind] && <p className="meeting-error" role="alert" id={`preview-${kind}-error`} key={kind}>{kind === 'video' ? 'Camera: ' : 'Microphone: '}{media.errors[kind]}</p>)}
-        </section>
+        <PrejoinPreview media={media} identity={identity} disabled={busy} />
         <section className="join-details" aria-label="Meeting details">
           {!valid ? <><h2>Invalid meeting link</h2><p>Check the full link or meeting code with your host.</p></> : !isLoaded || loading ? <p role="status">{!isLoaded ? 'Checking your account…' : 'Loading meeting details…'}</p> : <>
             {data?.meeting && <div className="meeting-summary">
@@ -144,6 +118,5 @@ export function MeetingEntry({ meetingId }: { meetingId: string }) {
         </section>
       </div>
     </main>}
-    {settings && <DeviceSettings media={media} onClose={() => setSettings(false)} />}
   </>;
 }

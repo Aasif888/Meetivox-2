@@ -32,7 +32,9 @@ export class PublicWebinarEngagementController {
   @Header('Cache-Control','private, no-store')
   async request(@Param('slug') slug:string,@Body() body:unknown,@Req() r:{ip?:string}) {
     const v=fields(body,['token','command']), registration=tokenRegistration(v.token);
-    if (!await this.webinars.rate('engagement-ip:'+(r.ip||'unknown'),1500,60) || !await this.webinars.rate('engagement-read:'+registration,120,60)) throw new HttpException('Please wait before refreshing.',429);
+    // Allow 100 viewers behind one office/school IP to refresh at most once/second.
+    // Each registration still has its own read limit and a separate write limit.
+    if (!await this.webinars.rate('engagement-ip:'+(r.ip||'unknown'),7000,60) || !await this.webinars.rate('engagement-read:'+registration,120,60)) throw new HttpException('Please wait before refreshing.',429);
     return this.engagement.request(slug,{token:String(v.token)},v.command);
   }
 }

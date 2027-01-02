@@ -33,6 +33,16 @@ export class RecordingsController {
     if (body && (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'requestKey') || body.requestKey !== undefined && typeof body.requestKey !== 'string')) throw new BadRequestException('Invalid recording request.');
     return this.recordings.start(id, req.identity!.userId,body?.requestKey);
   }
+  @Get('meetings/:id/sharing')
+  @Header('Cache-Control', 'private, no-store')
+  sharing(@Param('id') id: string, @Req() req: AuthenticatedRequest) { return this.recordings.sharing(id, req.identity!.userId); }
+  @Post('meetings/:id/sharing')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  updateSharing(@Param('id') id: string, @Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    if (body === undefined) throw new BadRequestException('Sharing settings are required.');
+    return this.recordings.sharing(id, req.identity!.userId, body);
+  }
   @Post(':id/stop')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

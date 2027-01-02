@@ -1,4 +1,5 @@
 export type Recording = {
+  recapAudience?: 'HOST' | 'JOINED'; allowDownloads?: boolean;
   meetingActive?: boolean;
   captureKind?: 'VIDEO' | 'AUDIO'; automaticRecap?: boolean;
   id: string; meetingId: string; title: string; owner: boolean;

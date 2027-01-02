@@ -1,0 +1,13 @@
+.webinar-lobby .meeting-back { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0; border:0; background:transparent; font:inherit; }
+.webinar-lobby .meeting-back:hover { color:var(--ws-ink); }
+.webinar-lobby .join-details .entry-status { margin:0 0 16px; }
+.webinar-lobby .join-details .prejoin-recording-info { margin:16px 0 0; }
+.webinar-lobby .join-primary:disabled { background:#e6e6eb; color:#656773; opacity:1; }
+.webinar-lobby .meeting-error { margin:16px 0; }
+.webinar-viewer-devices { display:flex; flex-wrap:wrap; justify-content:center; gap:24px; margin:20px 0 12px; color:#5e6575; font-size:13px; }
+.webinar-viewer-devices span { display:inline-flex; align-items:center; gap:8px; }
+.webinar-lobby .webinar-waiting-preview .camera-off>span { background:#38354f; }
+.webinar-lobby .webinar-waiting-preview svg { width:36px; height:36px; }
+@media(max-width:800px) {
+  .webinar-lobby .device-settings-dialog { max-width:100%; }
+}

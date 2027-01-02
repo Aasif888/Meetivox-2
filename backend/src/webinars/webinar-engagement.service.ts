@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { RecordingDatabase } from '../recordings/recording-database.service';
 import { requireUuid } from '../recordings/recordings.service';
 import { fields, Registration, tokenRegistration, verifyAccess, Webinar } from './webinar-core';
+import { WebinarRoomService } from './webinar-room.service';
 
 type Access = { owner: string } | { token: string };
 type Event = Webinar & { chatEnabled: boolean };
@@ -14,11 +15,13 @@ function flag(value: unknown) { if (typeof value !== 'boolean') throw new BadReq
 
 @Injectable()
 export class WebinarEngagementService {
-  constructor(private readonly db: RecordingDatabase) {}
+  private readonly logger = new Logger(WebinarEngagementService.name);
+  constructor(private readonly db: RecordingDatabase, private readonly rooms: WebinarRoomService) {}
 
   async request(key: string, access: Access, command?: unknown) {
     const v = command === undefined ? null : fields(command, ['action', 'id', 'text', 'options', 'value', 'choice']);
-    return this.db.transaction(async c => {
+    let changedMeeting: string | undefined;
+    const result = await this.db.transaction(async c => {
       const host = 'owner' in access;
       if (host) requireUuid(key);
       else if (!/^webinar-[a-z0-9]{8}$/.test(key)) throw new NotFoundException('Webinar not found.');
@@ -40,9 +43,21 @@ export class WebinarEngagementService {
         const rate = (await c.query<{count:number}>(`INSERT INTO "MeetingRateLimit" (key,count,"expiresAt") VALUES($1,1,now()+interval '1 minute') ON CONFLICT(key) DO UPDATE SET count=CASE WHEN "MeetingRateLimit"."expiresAt"<now() THEN 1 ELSE "MeetingRateLimit".count+1 END,"expiresAt"=CASE WHEN "MeetingRateLimit"."expiresAt"<now() THEN EXCLUDED."expiresAt" ELSE "MeetingRateLimit"."expiresAt" END RETURNING count`, [rateKey])).rows[0];
         if (rate.count > (host ? 60 : 30)) throw new HttpException('Too many actions. Please wait a minute.', 429);
         await this.command(c, w, registrationId, v);
+        changedMeeting = w.meetingId;
       }
       return this.snapshot(c, w, registrationId);
     });
+    // Send only after commit. Viewers intentionally cannot publish LiveKit data.
+    // A notification failure must not undo a saved message or invite a duplicate retry.
+    if (changedMeeting) {
+      try {
+        const meeting = await this.db.findWebinarMeetingById(changedMeeting);
+        if (meeting) await this.rooms.engagementChanged(meeting.roomName);
+      } catch {
+        this.logger.warn('Webinar update notification unavailable; clients will refresh automatically.');
+      }
+    }
+    return result;
   }
 
   private async command(c: PoolClient, w: Event, actor: string | null, v: Record<string, unknown>) {
